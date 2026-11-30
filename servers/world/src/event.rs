@@ -38,6 +38,16 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
 
     async fn on_talk(&self, event: &Event, target_id: ObjectTypeId, player: &mut LuaPlayer) {}
 
+    /// Called for each active quest when the player kills an enemy.
+    async fn on_enemy_killed(
+        &self,
+        event: &Event,
+        player: &mut LuaPlayer,
+        base_id: u32,
+        name_id: u32,
+    ) {
+    }
+
     async fn on_yield(
         &self,
         event: &Event,

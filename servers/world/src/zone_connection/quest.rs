@@ -1,13 +1,19 @@
 //! Quests!
 
 use crate::{
-    ZoneConnection, common::adjust_quest_id, inventory::Storage, zone_connection::PersistentQuest,
+    Event, ZoneConnection,
+    common::adjust_quest_id,
+    event::{EventHandler, dispatch_event},
+    inventory::Storage,
+    lua::LuaPlayer,
+    zone_connection::PersistentQuest,
 };
 use kawari::{
+    common::{HandlerId, HandlerType, ObjectTypeId, ObjectTypeKind},
     constants::COMPLETED_QUEST_BITMASK_SIZE,
     ipc::zone::{
-        ActiveQuest, QuestActiveList, QuestTracker, ServerZoneIpcData, ServerZoneIpcSegment,
-        TrackedQuest,
+        ActiveQuest, EventType, QuestActiveList, QuestTracker, ServerZoneIpcData,
+        ServerZoneIpcSegment, TrackedQuest,
     },
 };
 
@@ -19,7 +25,7 @@ impl ZoneConnection {
                 id: quest.id,
                 sequence: quest.sequence,
                 flags: 1,
-                ..Default::default()
+                bitflags: quest.variables,
             });
         }
 
@@ -60,13 +66,13 @@ impl ZoneConnection {
 
         self.send_quest_tracker().await;
     }
-	
+
     /// Writes the whole character to the database right away, so a crash doesn't lose quest progress.
     pub fn save_progress(&mut self) {
         let mut database = self.database.lock();
         database.commit_player_data(&self.player_data);
     }
-	
+
     pub async fn accept_quest(&mut self, id: u32) {
         let adjusted_id = adjust_quest_id(id);
 
@@ -91,6 +97,7 @@ impl ZoneConnection {
         self.player_data.quest.active.0.push(PersistentQuest {
             id: adjusted_id as u16,
             sequence: 0xFF,
+            variables: [0; 6],
         });
 
         self.send_quest_tracker().await;
@@ -150,7 +157,7 @@ impl ZoneConnection {
         self.send_ipc_self(ipc).await;
 
         self.send_quest_tracker().await;
-		self.save_progress();
+        self.save_progress();
     }
 
     pub async fn finish_all_quests(&mut self) {
@@ -193,41 +200,115 @@ impl ZoneConnection {
 
         self.send_active_quests().await;
         self.send_quest_tracker().await;
-		self.save_progress();
+        self.save_progress();
     }
 
-    pub async fn set_quest_sequence(&mut self, id: u32, sequence: u8) {
+    /// Finds the index of an active quest, given its full (unadjusted) id.
+    fn find_active_quest(&self, id: u32) -> Option<usize> {
         let adjusted_id = adjust_quest_id(id) as u16;
-
-        let Some(index) = self
-            .player_data
+        self.player_data
             .quest
             .active
             .0
             .iter()
             .position(|x| x.id == adjusted_id)
-        else {
-            tracing::warn!("Tried to set the sequence of quest {adjusted_id}, but it's not active!");
-            return;
-        };
+    }
 
-        // Update our internal data model
-        self.player_data.quest.active.0[index].sequence = sequence;
-
-        // Then let the client know
+    /// Sends the current state of the active quest at `index` to the client.
+    async fn send_quest_update(&mut self, index: usize) {
+        let quest = &self.player_data.quest.active.0[index];
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateQuest {
             index: index as u8,
             quest: ActiveQuest {
-                id: adjusted_id,
-                sequence,
+                id: quest.id,
+                sequence: quest.sequence,
                 flags: 1,
-                ..Default::default()
+                bitflags: quest.variables,
             },
         });
         self.send_ipc_self(ipc).await;
+    }
+
+    pub async fn set_quest_sequence(&mut self, id: u32, sequence: u8) {
+        let Some(index) = self.find_active_quest(id) else {
+            tracing::warn!(
+                "Tried to set the sequence of quest {}, but it's not active!",
+                adjust_quest_id(id)
+            );
+            return;
+        };
+
+        self.player_data.quest.active.0[index].sequence = sequence;
+        self.send_quest_update(index).await;
 
         self.send_quest_tracker().await;
-        self.save_progress(); // remove this line if you didn't add save_progress earlier
+        self.save_progress();
+    }
+
+    /// Sets the quest-specific variables (UI8A to UI8F), such as kill counters.
+    pub async fn set_quest_variables(&mut self, id: u32, variables: [u8; 6]) {
+        let Some(index) = self.find_active_quest(id) else {
+            tracing::warn!(
+                "Tried to set the variables of quest {}, but it's not active!",
+                adjust_quest_id(id)
+            );
+            return;
+        };
+
+        self.player_data.quest.active.0[index].variables = variables;
+        self.send_quest_update(index).await;
+
+        self.send_quest_tracker().await;
+        self.save_progress();
+    }
+
+    /// Called when this player killed an enemy, so active quests can update their objectives.
+    pub async fn on_enemy_killed(
+        &mut self,
+        base_id: u32,
+        name_id: u32,
+        lua_player: &mut LuaPlayer,
+        events: &mut Vec<(Box<dyn EventHandler>, Event)>,
+    ) {
+        let quest_ids: Vec<u16> = self
+            .player_data
+            .quest
+            .active
+            .0
+            .iter()
+            .map(|quest| quest.id)
+            .collect();
+
+        lua_player.player_data = self.player_data.clone();
+
+        let actor_id = self.player_data.character.actor_id;
+        for quest_id in quest_ids {
+            let handler_id = HandlerId::new(HandlerType::Quest, quest_id);
+            let Some(handler) =
+                dispatch_event(handler_id, None, self.game_data.clone(), self, actor_id)
+            else {
+                continue;
+            };
+
+            let event = Event {
+                id: handler_id,
+                event_type: EventType::BattleReward,
+                event_arg: 0,
+                condition: handler.condition(),
+                actor_id: ObjectTypeId {
+                    object_id: actor_id,
+                    object_type: ObjectTypeKind::None,
+                },
+            };
+            handler
+                .on_enemy_killed(&event, lua_player, base_id, name_id)
+                .await;
+        }
+
+        // Apply whatever the quest scripts requested
+        lua_player.queued_tasks.append(&mut self.queued_tasks);
+        self.process_lua_player(lua_player, events).await;
+        lua_player.player_data = self.player_data.clone();
     }
 
     pub async fn incomplete_quest(&mut self, id: u32) {

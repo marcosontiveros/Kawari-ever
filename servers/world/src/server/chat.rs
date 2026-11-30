@@ -162,13 +162,18 @@ fn process_debug_commands(
 
     match parts[0] {
         "!spawnmonster" => {
-            if let Some((_, id)) = chat_message.split_once(' ')
-                && let Ok(id) = id.parse::<u32>()
-            {
+            // Usage: !spawnmonster <base_id> [name_id]
+            let mut args = chat_message.split_whitespace().skip(1);
+            if let Some(base_id) = args.next().and_then(|x| x.parse::<u32>().ok()) {
+                let name_id = args
+                    .next()
+                    .and_then(|x| x.parse::<u32>().ok())
+                    .unwrap_or(405);
+
                 let mut data = data.lock();
                 let mut game_data = game_data.lock();
 
-                spawn_custom_bnpc(&mut data, &mut game_data, from_actor_id, id, 405);
+                spawn_custom_bnpc(&mut data, &mut game_data, from_actor_id, base_id, name_id);
             }
             true
         }

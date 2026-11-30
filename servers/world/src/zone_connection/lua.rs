@@ -555,6 +555,9 @@ impl ZoneConnection {
                 LuaTask::QuestSequence { id, sequence } => {
                     self.set_quest_sequence(*id, *sequence).await;
                 }
+                LuaTask::QuestVariables { id, variables } => {
+                    self.set_quest_variables(*id, *variables).await;
+                }
                 LuaTask::CancelQuest { id } => {
                     self.cancel_quest(*id).await;
                 }
