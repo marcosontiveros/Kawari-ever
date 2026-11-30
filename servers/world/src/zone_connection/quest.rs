@@ -240,6 +240,10 @@ impl ZoneConnection {
         };
 
         self.player_data.quest.active.0[index].sequence = sequence;
+        tracing::info!(
+            "Quest {} (index {index}) sequence set to {sequence}",
+            adjust_quest_id(id)
+        );
         self.send_quest_update(index).await;
 
         self.send_quest_tracker().await;
@@ -257,6 +261,10 @@ impl ZoneConnection {
         };
 
         self.player_data.quest.active.0[index].variables = variables;
+        tracing::info!(
+            "Quest {} (index {index}) variables set to {variables:02X?}",
+            adjust_quest_id(id)
+        );
         self.send_quest_update(index).await;
 
         self.send_quest_tracker().await;
@@ -297,6 +305,21 @@ impl ZoneConnection {
             };
             if !targets_enemy {
                 continue;
+            }
+
+            if let Some(quest) = self
+                .player_data
+                .quest
+                .active
+                .0
+                .iter()
+                .find(|quest| quest.id == quest_id)
+            {
+                tracing::info!(
+                    "Enemy (base {base_id}, name {name_id}) killed, running quest {quest_id} (sequence {}, variables {:02X?})",
+                    quest.sequence,
+                    quest.variables
+                );
             }
 
             let Some(handler) =
