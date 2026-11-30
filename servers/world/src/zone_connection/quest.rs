@@ -60,7 +60,13 @@ impl ZoneConnection {
 
         self.send_quest_tracker().await;
     }
-
+	
+    /// Writes the whole character to the database right away, so a crash doesn't lose quest progress.
+    pub fn save_progress(&mut self) {
+        let mut database = self.database.lock();
+        database.commit_player_data(&self.player_data);
+    }
+	
     pub async fn accept_quest(&mut self, id: u32) {
         let adjusted_id = adjust_quest_id(id);
 
@@ -88,6 +94,7 @@ impl ZoneConnection {
         });
 
         self.send_quest_tracker().await;
+        self.save_progress();
     }
 
     pub async fn finish_quest(&mut self, id: u32) {
@@ -143,6 +150,7 @@ impl ZoneConnection {
         self.send_ipc_self(ipc).await;
 
         self.send_quest_tracker().await;
+		self.save_progress();
     }
 
     pub async fn finish_all_quests(&mut self) {
@@ -185,10 +193,41 @@ impl ZoneConnection {
 
         self.send_active_quests().await;
         self.send_quest_tracker().await;
+		self.save_progress();
     }
 
-    pub async fn set_quest_sequence(&mut self, _id: u32, _sequence: u8) {
-        // TODO: implement
+    pub async fn set_quest_sequence(&mut self, id: u32, sequence: u8) {
+        let adjusted_id = adjust_quest_id(id) as u16;
+
+        let Some(index) = self
+            .player_data
+            .quest
+            .active
+            .0
+            .iter()
+            .position(|x| x.id == adjusted_id)
+        else {
+            tracing::warn!("Tried to set the sequence of quest {adjusted_id}, but it's not active!");
+            return;
+        };
+
+        // Update our internal data model
+        self.player_data.quest.active.0[index].sequence = sequence;
+
+        // Then let the client know
+        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateQuest {
+            index: index as u8,
+            quest: ActiveQuest {
+                id: adjusted_id,
+                sequence,
+                flags: 1,
+                ..Default::default()
+            },
+        });
+        self.send_ipc_self(ipc).await;
+
+        self.send_quest_tracker().await;
+        self.save_progress(); // remove this line if you didn't add save_progress earlier
     }
 
     pub async fn incomplete_quest(&mut self, id: u32) {
