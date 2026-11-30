@@ -67,10 +67,11 @@ impl ZoneConnection {
         self.send_quest_tracker().await;
     }
 
-    /// Writes the whole character to the database right away, so a crash doesn't lose quest progress.
+    /// Writes the quest data to the database right away, so a crash doesn't lose quest progress.
+    /// Only the quests are saved, because a full character commit is slow enough to desync us with the client.
     pub fn save_progress(&mut self) {
         let mut database = self.database.lock();
-        database.commit_player_data(&self.player_data);
+        database.commit_quests(&self.player_data);
     }
 
     pub async fn accept_quest(&mut self, id: u32) {
@@ -284,6 +285,20 @@ impl ZoneConnection {
         let actor_id = self.player_data.character.actor_id;
         for quest_id in quest_ids {
             let handler_id = HandlerId::new(HandlerType::Quest, quest_id);
+
+            // Loading a quest script is slow, and taking too long here desyncs us with the client.
+            // So only run scripts for quests that list this enemy (ENEMY0, ENEMY1, ...) in their Excel data.
+            let targets_enemy = {
+                let mut game_data = self.game_data.lock();
+                game_data
+                    .get_quest_variables(handler_id.0)
+                    .iter()
+                    .any(|(name, value)| name.starts_with("ENEMY") && *value == base_id)
+            };
+            if !targets_enemy {
+                continue;
+            }
+
             let Some(handler) =
                 dispatch_event(handler_id, None, self.game_data.clone(), self, actor_id)
             else {
