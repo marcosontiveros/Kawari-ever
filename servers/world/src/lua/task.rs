@@ -160,6 +160,10 @@ pub enum LuaTask {
         id: u32,
         sequence: u8,
     },
+    QuestVariables {
+        id: u32,
+        variables: [u8; 6],
+    },
     CancelQuest {
         id: u32,
     },

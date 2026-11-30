@@ -1,0 +1,2254 @@
+{
+    "appends": "bg/ffxiv/sea_s1/fld/s1f1/level/planmap.lgb",
+    "layers": [
+        {
+            "name": "LVD_BNPC_01",
+            "objects": [
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929313,
+                    "position": {
+                        "x": -41.36724853515625,
+                        "y": 44.4632682800293,
+                        "z": 115.98380279541016
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 0,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929315,
+                    "position": {
+                        "x": -64.48399353027344,
+                        "y": 44.22188186645508,
+                        "z": 108.65840148925781
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929319,
+                    "position": {
+                        "x": -62.882469177246094,
+                        "y": 44.44313049316406,
+                        "z": 110.64309692382812
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929320,
+                    "position": {
+                        "x": -67.12448120117188,
+                        "y": 43.839500427246094,
+                        "z": 114.06109619140625
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929322,
+                    "position": {
+                        "x": -84.18406677246094,
+                        "y": 44.66522979736328,
+                        "z": 140.8560028076172
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929323,
+                    "position": {
+                        "x": -86.19825744628906,
+                        "y": 45.2358283996582,
+                        "z": 143.51100158691406
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929326,
+                    "position": {
+                        "x": -72.00736999511719,
+                        "y": 42.5848503112793,
+                        "z": 150.49969482421875
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929327,
+                    "position": {
+                        "x": 9.933575630187988,
+                        "y": 43.34851837158203,
+                        "z": 109.51390075683594
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929330,
+                    "position": {
+                        "x": -16.098310470581055,
+                        "y": 44.986568450927734,
+                        "z": 99.01573944091797
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929331,
+                    "position": {
+                        "x": -18.173540115356445,
+                        "y": 45.46223068237305,
+                        "z": 95.17047119140625
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929332,
+                    "position": {
+                        "x": 5.935711860656738,
+                        "y": 46.90317916870117,
+                        "z": 76.3408432006836
+                    },
+                    "rotation": -0.00014388312411028892
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929333,
+                    "position": {
+                        "x": 31.174129486083984,
+                        "y": 43.95235061645508,
+                        "z": 145.61680603027344
+                    },
+                    "rotation": -0.00014388312411028892
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929334,
+                    "position": {
+                        "x": 39.96332931518555,
+                        "y": 44.73796081542969,
+                        "z": 148.11929321289062
+                    },
+                    "rotation": -0.00014388312411028892
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929335,
+                    "position": {
+                        "x": 31.357240676879883,
+                        "y": 44.03110885620117,
+                        "z": 155.077392578125
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929336,
+                    "position": {
+                        "x": 38.65105056762695,
+                        "y": 44.626739501953125,
+                        "z": 146.4407958984375
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929338,
+                    "position": {
+                        "x": 38.895198822021484,
+                        "y": 44.21913146972656,
+                        "z": 96.91000366210938
+                    },
+                    "rotation": -0.00023975833028089255
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929339,
+                    "position": {
+                        "x": 42.16062927246094,
+                        "y": 44.387290954589844,
+                        "z": 96.48274230957031
+                    },
+                    "rotation": -0.00014388312411028892
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929340,
+                    "position": {
+                        "x": 6.5155029296875,
+                        "y": 32.61381912231445,
+                        "z": 167.5897979736328
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929342,
+                    "position": {
+                        "x": -15.976240158081055,
+                        "y": 28.111289978027344,
+                        "z": 180.10220336914062
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929343,
+                    "position": {
+                        "x": -17.563180923461914,
+                        "y": 28.060829162597656,
+                        "z": 182.72669982910156
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929344,
+                    "position": {
+                        "x": -5.020265102386475,
+                        "y": 23.736270904541016,
+                        "z": 199.3896026611328
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929345,
+                    "position": {
+                        "x": -3.4943630695343018,
+                        "y": 24.235389709472656,
+                        "z": 196.3072967529297
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929346,
+                    "position": {
+                        "x": -1.5106899738311768,
+                        "y": 23.9139404296875,
+                        "z": 198.7487030029297
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929347,
+                    "position": {
+                        "x": 17.227420806884766,
+                        "y": 29.147539138793945,
+                        "z": 192.3094024658203
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929353,
+                    "position": {
+                        "x": 76.5849609375,
+                        "y": 46.65269088745117,
+                        "z": 118.36409759521484
+                    },
+                    "rotation": -0.0004315375699661672
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929355,
+                    "position": {
+                        "x": 100.90779876708984,
+                        "y": 48.20835876464844,
+                        "z": 64.560791015625
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929356,
+                    "position": {
+                        "x": 103.44080352783203,
+                        "y": 48.28786087036133,
+                        "z": 69.2606201171875
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929357,
+                    "position": {
+                        "x": 97.8865966796875,
+                        "y": 48.16286849975586,
+                        "z": 66.42249298095703
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929358,
+                    "position": {
+                        "x": 75.39478302001953,
+                        "y": 47.99592971801758,
+                        "z": 57.51123046875
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929359,
+                    "position": {
+                        "x": 72.770263671875,
+                        "y": 48.02109146118164,
+                        "z": 55.7410888671875
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929361,
+                    "position": {
+                        "x": 97.9781494140625,
+                        "y": 47.0442008972168,
+                        "z": 84.1839599609375
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929362,
+                    "position": {
+                        "x": 133.28750610351562,
+                        "y": 48.58821105957031,
+                        "z": 77.7752685546875
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929363,
+                    "position": {
+                        "x": 135.27110290527344,
+                        "y": 48.58285903930664,
+                        "z": 78.8433837890625
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929364,
+                    "position": {
+                        "x": 134.172607421875,
+                        "y": 48.2812385559082,
+                        "z": 57.785888671875
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929366,
+                    "position": {
+                        "x": 131.36489868164062,
+                        "y": 46.312808990478516,
+                        "z": 110.7041015625
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929367,
+                    "position": {
+                        "x": 134.9658966064453,
+                        "y": 46.38486099243164,
+                        "z": 111.58920288085938
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929369,
+                    "position": {
+                        "x": 133.92849731445312,
+                        "y": 46.63003921508789,
+                        "z": 108.41529846191406
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929370,
+                    "position": {
+                        "x": 160.6011962890625,
+                        "y": 47.10768127441406,
+                        "z": 107.80490112304688
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929371,
+                    "position": {
+                        "x": 158.64810180664062,
+                        "y": 47.04393005371094,
+                        "z": 108.81199645996094
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929373,
+                    "position": {
+                        "x": 87.449462890625,
+                        "y": 46.43947982788086,
+                        "z": 122.3926010131836
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 347,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 417,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929374,
+                    "position": {
+                        "x": 89.402587890625,
+                        "y": 46.29140853881836,
+                        "z": 119.06600189208984
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929379,
+                    "position": {
+                        "x": 79.0264892578125,
+                        "y": 46.29520034790039,
+                        "z": 172.74729919433594
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929381,
+                    "position": {
+                        "x": 55.313838958740234,
+                        "y": 47.5806999206543,
+                        "z": 188.03689575195312
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929382,
+                    "position": {
+                        "x": 59.983150482177734,
+                        "y": 48.833560943603516,
+                        "z": 191.7906036376953
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929383,
+                    "position": {
+                        "x": 55.4969482421875,
+                        "y": 49.48598098754883,
+                        "z": 193.2554931640625
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929384,
+                    "position": {
+                        "x": 40.20751953125,
+                        "y": 50.527809143066406,
+                        "z": 210.2845001220703
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929385,
+                    "position": {
+                        "x": 37.171730041503906,
+                        "y": 50.72700881958008,
+                        "z": 213.79220581054688
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929386,
+                    "position": {
+                        "x": 68.1633071899414,
+                        "y": 56.52193832397461,
+                        "z": 225.31260681152344
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929387,
+                    "position": {
+                        "x": 54.39836883544922,
+                        "y": 56.626060485839844,
+                        "z": 241.5655059814453
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929388,
+                    "position": {
+                        "x": 72.58995056152344,
+                        "y": 56.79008865356445,
+                        "z": 227.69529724121094
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929389,
+                    "position": {
+                        "x": 116.5635986328125,
+                        "y": 50.65000915527344,
+                        "z": 183.36770629882812
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929390,
+                    "position": {
+                        "x": 120.31729888916016,
+                        "y": 49.33308029174805,
+                        "z": 176.9282989501953
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929391,
+                    "position": {
+                        "x": 112.13849639892578,
+                        "y": 57.09796905517578,
+                        "z": 213.1531982421875
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929392,
+                    "position": {
+                        "x": 127.88590240478516,
+                        "y": 49.93199157714844,
+                        "z": 177.78280639648438
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929394,
+                    "position": {
+                        "x": 115.25129699707031,
+                        "y": 57.51810836791992,
+                        "z": 214.25180053710938
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929396,
+                    "position": {
+                        "x": 125.77999877929688,
+                        "y": 52.10546875,
+                        "z": 187.18240356445312
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929397,
+                    "position": {
+                        "x": 108.50679779052734,
+                        "y": 46.81052017211914,
+                        "z": 148.0886993408203
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929398,
+                    "position": {
+                        "x": 105.39399719238281,
+                        "y": 46.63908004760742,
+                        "z": 146.9595947265625
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929400,
+                    "position": {
+                        "x": 175.58560180664062,
+                        "y": 47.63901901245117,
+                        "z": 147.63099670410156
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929401,
+                    "position": {
+                        "x": 183.97520446777344,
+                        "y": 48.84326934814453,
+                        "z": 153.2292022705078
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929403,
+                    "position": {
+                        "x": 178.1490020751953,
+                        "y": 47.40502166748047,
+                        "z": 144.8538055419922
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929404,
+                    "position": {
+                        "x": 186.6667938232422,
+                        "y": 55.71110916137695,
+                        "z": 189.3802947998047
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929405,
+                    "position": {
+                        "x": 183.89779663085938,
+                        "y": 55.52220916748047,
+                        "z": 192.25979614257812
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929406,
+                    "position": {
+                        "x": 188.51449584960938,
+                        "y": 58.364479064941406,
+                        "z": 196.14109802246094
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929407,
+                    "position": {
+                        "x": 190.99310302734375,
+                        "y": 63.780269622802734,
+                        "z": 212.77090454101562
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929408,
+                    "position": {
+                        "x": 167.90609741210938,
+                        "y": 54.58224868774414,
+                        "z": 207.55540466308594
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929409,
+                    "position": {
+                        "x": 142.6840057373047,
+                        "y": 57.000030517578125,
+                        "z": 221.431396484375
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929410,
+                    "position": {
+                        "x": 137.51730346679688,
+                        "y": 57.770240783691406,
+                        "z": 224.72560119628906
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929412,
+                    "position": {
+                        "x": 140.71409606933594,
+                        "y": 57.64167022705078,
+                        "z": 227.26409912109375
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929413,
+                    "position": {
+                        "x": 147.27720642089844,
+                        "y": 57.57324981689453,
+                        "z": 230.2677001953125
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929415,
+                    "position": {
+                        "x": 132.7010040283203,
+                        "y": 59.88705062866211,
+                        "z": 252.61309814453125
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929416,
+                    "position": {
+                        "x": 155.34950256347656,
+                        "y": 60.722469329833984,
+                        "z": 262.39410400390625
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929417,
+                    "position": {
+                        "x": 152.62249755859375,
+                        "y": 60.75178909301758,
+                        "z": 265.0423889160156
+                    },
+                    "rotation": -0.0
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929420,
+                    "position": {
+                        "x": 54.698360443115234,
+                        "y": 61.15140151977539,
+                        "z": 279.1400146484375
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 338,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 392,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929421,
+                    "position": {
+                        "x": 56.888519287109375,
+                        "y": 60.85393142700195,
+                        "z": 277.56988525390625
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929428,
+                    "position": {
+                        "x": -79.24014282226562,
+                        "y": 44.19968032836914,
+                        "z": 141.77149963378906
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929431,
+                    "position": {
+                        "x": -49.66815948486328,
+                        "y": 44.146759033203125,
+                        "z": 101.33509826660156
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929432,
+                    "position": {
+                        "x": -5.630626201629639,
+                        "y": 46.3838005065918,
+                        "z": 88.91426849365234
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929433,
+                    "position": {
+                        "x": 38.28483963012695,
+                        "y": 47.25682830810547,
+                        "z": 61.99736022949219
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929435,
+                    "position": {
+                        "x": 37.766029357910156,
+                        "y": 44.173309326171875,
+                        "z": 103.1052017211914
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929438,
+                    "position": {
+                        "x": 33.79867935180664,
+                        "y": 44.23046112060547,
+                        "z": 150.37759399414062
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929439,
+                    "position": {
+                        "x": 23.575130462646484,
+                        "y": 32.31427001953125,
+                        "z": 182.543701171875
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929440,
+                    "position": {
+                        "x": 24.704219818115234,
+                        "y": 32.88883972167969,
+                        "z": 184.80189514160156
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929441,
+                    "position": {
+                        "x": -7.156527996063232,
+                        "y": 28.523639678955078,
+                        "z": 176.83670043945312
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 1,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929442,
+                    "position": {
+                        "x": 8.926480293273926,
+                        "y": 28.079479217529297,
+                        "z": 213.18370056152344
+                    },
+                    "rotation": -4.800784881808795e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929443,
+                    "position": {
+                        "x": 107.1946029663086,
+                        "y": 45.56216049194336,
+                        "z": 101.76249694824219
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929444,
+                    "position": {
+                        "x": 107.49980163574219,
+                        "y": 45.3095703125,
+                        "z": 104.72270202636719
+                    },
+                    "rotation": -0.0001437664031982422
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929445,
+                    "position": {
+                        "x": 96.330078125,
+                        "y": 47.99422073364258,
+                        "z": 51.621219635009766
+                    },
+                    "rotation": -4.792213439941406e-05
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 2,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929446,
+                    "position": {
+                        "x": 136.5222930908203,
+                        "y": 48.53596115112305,
+                        "z": 75.51685333251953
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929489,
+                    "position": {
+                        "x": 104.2343978881836,
+                        "y": 46.88457107543945,
+                        "z": 152.33079528808594
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929492,
+                    "position": {
+                        "x": 92.393310546875,
+                        "y": 56.36476135253906,
+                        "z": 218.4022979736328
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929494,
+                    "position": {
+                        "x": 37.064090728759766,
+                        "y": 49.279090881347656,
+                        "z": 203.2958984375
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929495,
+                    "position": {
+                        "x": 86.38134765625,
+                        "y": 47.170169830322266,
+                        "z": 181.3533935546875
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929497,
+                    "position": {
+                        "x": 83.9398193359375,
+                        "y": 47.04050827026367,
+                        "z": 183.79490661621094
+                    },
+                    "rotation": -0.0003354548825882375
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 3,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929498,
+                    "position": {
+                        "x": 91.31494140625,
+                        "y": 60.77545166015625,
+                        "z": 256.840087890625
+                    },
+                    "rotation": -0.00023975833028089255
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929500,
+                    "position": {
+                        "x": 134.70570373535156,
+                        "y": 59.5713005065918,
+                        "z": 250.69410705566406
+                    },
+                    "rotation": -0.0003356336383149028
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929501,
+                    "position": {
+                        "x": 131.52529907226562,
+                        "y": 61.218528747558594,
+                        "z": 277.0235900878906
+                    },
+                    "rotation": -0.0003356336383149028
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929502,
+                    "position": {
+                        "x": 200.54580688476562,
+                        "y": 49.63066101074219,
+                        "z": 148.86900329589844
+                    },
+                    "rotation": -0.00023975833028089255
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929504,
+                    "position": {
+                        "x": 198.98779296875,
+                        "y": 50.079349517822266,
+                        "z": 152.0919952392578
+                    },
+                    "rotation": -0.00023975833028089255
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929505,
+                    "position": {
+                        "x": 178.83799743652344,
+                        "y": 53.12345886230469,
+                        "z": 189.30979919433594
+                    },
+                    "rotation": -0.00023975833028089255
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929506,
+                    "position": {
+                        "x": 181.1717071533203,
+                        "y": 59.00156021118164,
+                        "z": 223.10000610351562
+                    },
+                    "rotation": -0.00023975833028089255
+                },
+                {
+                    "data": {
+                        "base_id": 49,
+                        "gimmick_id": 0,
+                        "hostile": false,
+                        "hp": null,
+                        "level": 4,
+                        "link_family": 0,
+                        "link_range": 20,
+                        "max_links": 4,
+                        "name_id": 49,
+                        "nonpop": false,
+                        "type": "battle_npc"
+                    },
+                    "layout_id": 3929507,
+                    "position": {
+                        "x": 126.92449951171875,
+                        "y": 58.8023681640625,
+                        "z": 223.39999389648438
+                    },
+                    "rotation": -0.00023975833028089255
+                }
+            ]
+        }
+    ]
+}

@@ -473,7 +473,27 @@ pub fn execute_action(
                 }
             }
 
+            // If this action is about to kill an enemy, remember which one, so the attacker's quests can count it.
+            let killed_enemy = match instance.find_actor(request.target.object_id) {
+                Some(NetworkedActor::Npc { spawn, .. })
+                    if spawn.common.health_points == 0
+                        && spawn.common.mode != CharacterMode::Dead =>
+                {
+                    Some((spawn.common.base_id, spawn.common.name_id))
+                }
+                _ => None,
+            };
+
             update_actor_hp_mp(network.clone(), instance, request.target.object_id);
+
+            if let Some((base_id, name_id)) = killed_enemy {
+                let mut network = network.lock();
+                network.send_to_by_actor_id(
+                    from_actor_id,
+                    FromServer::EnemyKilled(base_id, name_id),
+                    DestinationNetwork::ZoneClients,
+                );
+            }
         }
 
         // TODO: send Cooldown ActorControlSelf

@@ -4515,6 +4515,11 @@ async fn process_server_msg(
             FromServer::FATEComplete => {
                 connection.record_fate_completion();
             }
+            FromServer::EnemyKilled(base_id, name_id) => {
+                connection
+                    .on_enemy_killed(base_id, name_id, lua_player, events)
+                    .await;
+            }
             FromServer::SetCharacterMode(mode, arg) => {
                 connection.set_character_mode(mode, arg, false).await;
             }
