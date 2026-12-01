@@ -74,6 +74,7 @@ mod npc_behavior;
 mod social;
 mod spawn_allocator;
 mod task;
+mod watchdog;
 mod zone;
 
 #[derive(Default, Debug, Clone)]
@@ -228,6 +229,7 @@ fn server_logic_tick(
 
         for instance in &mut data.instances {
             let mut haters = HashMap::new();
+            watchdog::stage("npc_behavior");
             npc_behavior::npc_behavior(network.clone(), game_data.clone(), instance, &mut haters);
 
             let mut actors_now_gimmick_jumping = Vec::new();
@@ -725,7 +727,9 @@ fn server_logic_tick(
             }
 
             // Process any director tasks for this instance.
+            watchdog::stage("director_tick");
             director_tick(network.clone(), instance, game_data.clone());
+            watchdog::stage("fate_tick");
             fate_tick(network.clone(), instance, game_data.clone());
         }
         // Ensure the rested EXP counter only happens every 10 seconds.
@@ -741,6 +745,7 @@ fn server_logic_tick(
         }
     }
 
+    watchdog::stage("server_logic_tick: updating hp/mp");
     for id in actors_to_update_hp_mp {
         let mut data = data.lock();
         let instance = data.find_actor_instance_mut(id).unwrap();
@@ -795,13 +800,16 @@ pub async fn server_main_loop(
         let network = network.clone();
         let game_data = game_data.clone();
         let lua = lua.clone();
+        watchdog::spawn();
         tokio::task::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_millis(500)); // Be careful when changing this, as the rested EXP may become whacky.
             interval.tick().await;
             loop {
+                watchdog::stage("waiting for next tick");
                 interval.tick().await;
 
                 // Execute general server logic
+                watchdog::stage("server_logic_tick");
                 server_logic_tick(
                     data.clone(),
                     network.clone(),
@@ -814,6 +822,7 @@ pub async fn server_main_loop(
                     let mut tasks_to_execute = Vec::new();
 
                     // Gather list of tasks to execute
+                    watchdog::stage("gathering queued tasks");
                     {
                         let mut data = data.lock();
                         for (i, instance) in data.instances.iter_mut().enumerate() {
@@ -828,6 +837,7 @@ pub async fn server_main_loop(
                     }
 
                     for (instance_index, task) in &tasks_to_execute {
+                        watchdog::stage(task.data.name());
                         match &task.data {
                             QueuedTaskData::CastAction { request, .. } => {
                                 execute_action(
