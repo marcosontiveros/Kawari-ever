@@ -1,13 +1,14 @@
 use std::{sync::Arc, time::Duration};
 
+use binrw::BinRead;
 use kawari::{
     common::{
         DEBUG_COMMAND_TRIGGER, DirectorEvent, EOBJ_EXIT, EventState, HandlerId, HandlerType,
         ObjectId, WarpType,
     },
     ipc::zone::{
-        ActionRequest, ActionType, ActorControlCategory, ServerNoticeMessage, ServerZoneIpcData,
-        ServerZoneIpcSegment, SpawnTreasure, TreasureKind,
+        ActionRequest, ActionType, ActiveQuest, ActorControlCategory, QuestActiveList,
+        ServerNoticeMessage, ServerZoneIpcData, ServerZoneIpcSegment, SpawnTreasure, TreasureKind,
     },
 };
 use parking_lot::Mutex;
@@ -161,6 +162,66 @@ fn process_debug_commands(
     let parts: Vec<&str> = chat_message.split(' ').collect();
 
     match parts[0] {
+        "!questraw" => {
+            // Debugging probe for the quest packet layout.
+            // Usage: !questraw <index|list> <up to 11 hex bytes>
+            // Sends an ActiveQuest built from the raw bytes (quest id little-endian first), either as an
+            // UpdateQuest for that index, or as the whole QuestActiveList (replacing the client's list).
+            let mut raw = [0u8; ActiveQuest::SIZE];
+            let mut count = 0;
+            for (slot, byte) in raw.iter_mut().zip(parts.iter().skip(2)) {
+                let Ok(value) = u8::from_str_radix(byte.trim(), 16) else {
+                    break;
+                };
+                *slot = value;
+                count += 1;
+            }
+
+            let quest = ActiveQuest::read_le(&mut std::io::Cursor::new(raw)).ok();
+            let ipc = match (parts.get(1), quest) {
+                (Some(&"list"), Some(quest)) => {
+                    Some(ServerZoneIpcData::QuestActiveList(QuestActiveList {
+                        quests: vec![quest],
+                    }))
+                }
+                (Some(index), Some(quest)) => index
+                    .parse::<u8>()
+                    .ok()
+                    .map(|index| ServerZoneIpcData::UpdateQuest { index, quest }),
+                _ => None,
+            };
+
+            let message = match &ipc {
+                Some(_) => format!(
+                    "Sent quest probe ({count} bytes): {:02X?}",
+                    &raw[..count.max(1)]
+                ),
+                None => "Usage: !questraw <index|list> <hex bytes...>".to_string(),
+            };
+            tracing::info!("{message}");
+
+            let mut network = network.lock();
+            if let Some(ipc) = ipc {
+                network.send_to(
+                    from_id,
+                    FromServer::PacketSegment(ServerZoneIpcSegment::new(ipc), from_actor_id),
+                    DestinationNetwork::ZoneClients,
+                );
+            }
+            let notice = ServerZoneIpcSegment::new(ServerZoneIpcData::ServerNoticeMessage(
+                ServerNoticeMessage {
+                    message,
+                    ..Default::default()
+                },
+            ));
+            network.send_to(
+                from_id,
+                FromServer::PacketSegment(notice, from_actor_id),
+                DestinationNetwork::ZoneClients,
+            );
+
+            true
+        }
         "!spawnmonster" => {
             // Usage: !spawnmonster <base_id> [name_id]
             let mut args = chat_message.split_whitespace().skip(1);
