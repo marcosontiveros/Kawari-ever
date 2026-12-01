@@ -37,7 +37,9 @@ use kawari::ipc::zone::{
 use kawari::common::{CharacterMode, HouseId, HouseUnit, NETWORK_TIMEOUT, RECEIVE_BUFFER_SIZE};
 use kawari::constants::{AETHER_CURRENT_COMP_FLG_SET_BITMASK_SIZE, CLASSJOB_ARRAY_SIZE};
 use kawari::packet::oodle::OodleNetwork;
-use kawari::packet::{ConnectionState, ConnectionType, SegmentData, parse_packet_header};
+use kawari::packet::{
+    ConnectionState, ConnectionType, FramedPacket, SegmentData, parse_packet_header, take_packet,
+};
 use kawari_world::lua::{KawariLua, KawariLuaState, LuaPlayer};
 use kawari_world::{
     ChatConnection, CustomIpcConnection, Event, EventHandler, GameData, ObsfucationData, Roulette,
@@ -4547,6 +4549,8 @@ async fn client_loop(
     let mut lua_player = LuaPlayer::default();
 
     let mut buf = vec![0; RECEIVE_BUFFER_SIZE];
+    // Bytes received from the client that don't form a complete packet yet.
+    let mut pending: Vec<u8> = Vec::new();
     let mut client_handle = client_handle.clone();
     client_handle.actor_id = connection.player_data.character.actor_id;
 
@@ -4569,8 +4573,31 @@ async fn client_loop(
             biased; // client data should always be prioritized
             n = connection.socket.read(&mut buf) => {
                 match n {
+                    Ok(0) => {
+                        if !process_packet(&mut connection, &mut lua_player, &mut events, client_handle.clone(), 0, &buf).await {
+                            break;
+                        }
+                    },
                     Ok(n) => {
-                        if !process_packet(&mut connection, &mut lua_player, &mut events, client_handle.clone(), n, &buf).await {
+                        // A read can hold several packets or only part of one, so split them by their header size.
+                        pending.extend_from_slice(&buf[..n]);
+                        let mut keep_going = true;
+                        loop {
+                            match take_packet(&mut pending) {
+                                FramedPacket::Complete(packet) => {
+                                    if !process_packet(&mut connection, &mut lua_player, &mut events, client_handle.clone(), packet.len(), &packet).await {
+                                        keep_going = false;
+                                        break;
+                                    }
+                                }
+                                FramedPacket::Incomplete => break,
+                                FramedPacket::Corrupted(size) => {
+                                    tracing::error!("ZoneConnection {:#?} received a packet with an impossible size ({size}), dropping buffered data!", client_handle.id);
+                                    break;
+                                }
+                            }
+                        }
+                        if !keep_going {
                             break;
                         }
                     },

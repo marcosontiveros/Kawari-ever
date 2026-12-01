@@ -9,6 +9,7 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.
 - [ ] El servidor ya no se congela al matar monstruos con la IA activa.
+- [ ] Ya no aparece `desynced with the client's Oodle state` en combate (búfer de paquetes en la conexión de juego).
 - [ ] Quitar el vigilante temporal (`servers/world/src/server/watchdog.rs`) cuando se confirme lo anterior.
 
 ## Misiones
@@ -42,4 +43,4 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 ## Otros
 
 - [ ] Los scripts con enlaces simbólicos (`EnemyAutoAttack_00870.lua` y `WarpInn*.lua`) fallan en Windows sin `core.symlinks`. Valorar cambiarlos por copias.
-- [ ] Kawari procesa un solo paquete por lectura del socket; si el servidor tarda, el cliente se desincroniza. Arreglarlo guardando los bytes sobrantes entre lecturas.
+- [ ] La conexión de chat (`client_chat_loop` en `servers/world/src/main.rs`) y la del lobby siguen leyendo un paquete por lectura del socket. Aplicarles el mismo búfer con `take_packet` que ya usa la conexión de juego.
