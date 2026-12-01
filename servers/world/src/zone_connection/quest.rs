@@ -24,8 +24,8 @@ impl ZoneConnection {
             quests.push(ActiveQuest {
                 id: quest.id,
                 sequence: quest.sequence,
-                flags: 1,
-                bitflags: quest.variables,
+                variables: quest.variables,
+                ..Default::default()
             });
         }
 
@@ -88,7 +88,6 @@ impl ZoneConnection {
             quest: ActiveQuest {
                 id: adjusted_id as u16,
                 sequence: 0xFF,
-                flags: 1,
                 ..Default::default()
             },
         });
@@ -223,8 +222,8 @@ impl ZoneConnection {
             quest: ActiveQuest {
                 id: quest.id,
                 sequence: quest.sequence,
-                flags: 1,
-                bitflags: quest.variables,
+                variables: quest.variables,
+                ..Default::default()
             },
         });
         self.send_ipc_self(ipc).await;
