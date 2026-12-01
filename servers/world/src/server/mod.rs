@@ -45,7 +45,7 @@ use kawari::{
     common::{
         AUTO_ATTACK_RATE, CharacterMode, DEAD_DESPAWN_TIME, MAX_SPAWNED_ACTORS,
         MAX_SPAWNED_OBJECTS, MOB_RESPAWN_TIME, ObjectId, ObjectTypeId, ObjectTypeKind, Position,
-        WarpType, determine_initial_pop_range, euler_to_direction,
+        WarpType, auto_attack_range, determine_initial_pop_range, euler_to_direction, is_facing,
     },
     config::get_config,
     ipc::zone::{
@@ -240,6 +240,7 @@ fn server_logic_tick(
             let mut actors_now_inside_instance_exits = Vec::new();
             let mut actors_now_outside_instance_entrances = Vec::new();
             let mut actors_autoattacking = Vec::new();
+            let mut actors_stop_autoattacking = Vec::new();
 
             // Player area stuffs
             for (id, actor) in &instance.actors {
@@ -307,12 +308,31 @@ fn server_logic_tick(
                 };
 
                 // TODO: find a better place for this
-                if autoattack_target.is_some() {
-                    // Schedule any pending auto-attacks:
-                    let should_auto_attack =
-                        (*autoattack_timing % (AUTO_ATTACK_RATE + 1)) == AUTO_ATTACK_RATE;
-                    if should_auto_attack {
-                        actors_autoattacking.push(*id);
+                if let Some(target_id) = autoattack_target {
+                    // Stop auto-attacking if the target is gone or dead.
+                    let target = instance.find_actor(*target_id);
+                    let target_alive = target.is_some_and(|target| {
+                        let common = target.get_common_spawn();
+                        common.health_points > 0 && common.mode != CharacterMode::Dead
+                    });
+
+                    if !target_alive {
+                        actors_stop_autoattacking.push(*id);
+                    } else if let Some(target) = target {
+                        // Schedule any pending auto-attacks:
+                        let should_auto_attack =
+                            (*autoattack_timing % (AUTO_ATTACK_RATE + 1)) == AUTO_ATTACK_RATE;
+
+                        // Like retail, out of range or facing away just skips the swing without turning auto-attack off.
+                        let common = actor.get_common_spawn();
+                        let in_range = Vec3A::distance(actor.position().0, target.position().0)
+                            <= auto_attack_range(common.class_job);
+                        let facing =
+                            is_facing(actor.position().0, common.rotation, target.position().0);
+
+                        if should_auto_attack && in_range && facing {
+                            actors_autoattacking.push(*id);
+                        }
                     }
                 }
 
@@ -564,6 +584,26 @@ fn server_logic_tick(
                         //self.to_remove.push(id);
                     }
                 }
+            }
+
+            // Turn off auto-attack for players whose target died or disappeared
+            for actor in &actors_stop_autoattacking {
+                if let Some(NetworkedActor::Player {
+                    autoattack_target, ..
+                }) = instance.find_actor_mut(*actor)
+                {
+                    *autoattack_target = None;
+                }
+
+                let mut network = network.lock();
+                network.send_to_by_actor_id(
+                    *actor,
+                    FromServer::ActorControl(
+                        *actor,
+                        ActorControlCategory::SetAutoAttack { auto_attack: false },
+                    ),
+                    DestinationNetwork::ZoneClients,
+                );
             }
 
             // Process any auto-attacks
