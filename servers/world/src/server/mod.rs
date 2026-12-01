@@ -191,15 +191,19 @@ impl WorldServer {
     }
 
     /// Removes instances without players in them, which wastes resources.
+    /// Instances that are generating their navmesh are kept around until it's done.
     fn cleanup_dead_instances(&mut self) {
         self.instances.retain(|instance| {
-            matches!(
-                instance.generate_navmesh,
-                NavmeshGenerationStep::None | NavmeshGenerationStep::Needed(..)
-            ) && instance
+            let has_players = instance
                 .actors
                 .iter()
-                .any(|x| matches!(x.1, NetworkedActor::Player { .. }))
+                .any(|x| matches!(x.1, NetworkedActor::Player { .. }));
+            let generating_navmesh = matches!(
+                instance.generate_navmesh,
+                NavmeshGenerationStep::Started(..)
+            );
+
+            has_players || generating_navmesh
         });
     }
 }
