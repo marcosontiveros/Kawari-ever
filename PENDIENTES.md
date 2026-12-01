@@ -23,6 +23,12 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 - [ ] **Validar el despawn y el respawn.** Kawari ya los tiene: al morir, el monstruo se desvanece a los 8 s (`DEAD_FADE_OUT_TIME`), desaparece 2 s después (`DEAD_DESPAWN_TIME`) y reaparece a los 2 min (`MOB_RESPAWN_TIME`), solo en zonas de campo (`should_respawn_mobs`). Comprobar en el juego que funciona con los dropins.
 - [ ] **Usar los datos de Sapphire para controlar los spawns.** Cada monstruo de Sapphire trae `popInfo`: `popInterval` (segundos hasta reaparecer), `popRate`, `nonpop` y `repopId`. Sapphire solo usa `popInterval` (`Territory::updateSpawnPoints`) y no limita la población. Pasar estos campos al conversor de dropins y usarlos en Kawari en lugar de los 2 min fijos.
 - [ ] **Revisar la cantidad de monstruos.** Middle La Noscea tiene 102 puntos de spawn solo de los tres monstruos de la misión, y Lower La Noscea 86. Comprobar si hay puntos duplicados o alternativos que en retail no están activos a la vez (`popRate`, `repopId`).
+- [ ] **Control dinámico de población** (diseño propio, Sapphire no lo tiene). Valores iniciales, todos configurables en `config.yaml`:
+  - **Grupos de spawn** por área de caza, usando las capas de los dropins. Cada grupo tiene su propio medidor de población.
+  - **Población base** sin jugadores cerca: 40 % de los puntos del grupo activos.
+  - **Escala por jugadores interactuando** (cerca del grupo y con alguna muerte ahí en los últimos 5 min): +15 % por jugador, hasta el 100 %.
+  - **Respawn acelerado por muertes recientes**: el tiempo base (`popInterval` de Sapphire o 2 min) se reduce con las muertes del grupo en los últimos minutos, hasta un mínimo del 25 %.
+  - **No aparecer encima de un jugador**: elegir un punto libre al azar a más de 20 yalms de cualquier jugador.
 
 ## `avance/v0.3.0`
 
