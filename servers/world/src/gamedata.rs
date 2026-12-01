@@ -999,6 +999,40 @@ impl GameData {
         (row.ExpFactor, row.GilReward)
     }
 
+    /// Returns the item rewards for this quest as (item id, quantity) pairs: every fixed reward, plus the
+    /// optional reward the player picked (if the quest has any).
+    pub fn get_quest_item_rewards(
+        &mut self,
+        quest_id: u32,
+        optional_choice: Option<usize>,
+    ) -> Vec<(u32, u32)> {
+        let Some(row) = self.quest_sheet.row(quest_id) else {
+            return Vec::new();
+        };
+
+        let mut rewards: Vec<(u32, u32)> = row
+            .Reward
+            .iter()
+            .zip(row.ItemCountReward.iter())
+            .filter(|(item_id, count)| **item_id != 0 && **count != 0)
+            .map(|(item_id, count)| (*item_id, *count as u32))
+            .collect();
+
+        if let Some(choice) = optional_choice
+            && let Some(item_id) = row.OptionalItemReward.get(choice)
+            && *item_id != 0
+        {
+            let count = row
+                .OptionalItemCountReward
+                .get(choice)
+                .copied()
+                .unwrap_or(1);
+            rewards.push((*item_id, count.max(1) as u32));
+        }
+
+        rewards
+    }
+
     /// Returns the max EXP or the exp "needed to grow" for a given level.
     pub fn get_max_exp(&mut self, level: u32) -> i32 {
         let row = self.param_grow_sheet.row(level).unwrap();

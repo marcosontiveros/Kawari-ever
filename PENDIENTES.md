@@ -4,13 +4,16 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 
 ## Por validar en el juego (`avance/v0.2.1`)
 
-- [ ] El diario de *Way of the Marauder* muestra los contadores (Wharf Rat 3/3, Little Ladybug 3/3, Lost Lamb 0/3).
-- [ ] Los Lost Lamb aparecen en Middle La Noscea (`s1f1`, zona 134) y su muerte cuenta.
-- [ ] Al completar los 3/3/3, la misión pasa a la secuencia 255 y Wyrnzoen la entrega.
+- [ ] **El diario no muestra los contadores de muertes** (ni con las variables en el byte 5, como el Kawari original y Sapphire, ni en el byte 4, como la `QuestWork` del cliente). El servidor sí los guarda y la misión avanza bien. Falta averiguar qué necesita el cliente: quizá el aviso de progreso (`EventNotice`/`Notice2` en Sapphire), cuyo opcode para 7.x no tiene Kawari. Hace falta una captura del servidor oficial o el Kawari original (codeberg.org está bloqueado en este entorno).
+- [ ] Al completar una misión se entregan los objetos de recompensa (fijos y el opcional elegido).
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.
 - [ ] El servidor ya no se congela al matar monstruos con la IA activa.
 - [ ] Quitar el vigilante temporal (`servers/world/src/server/watchdog.rs`) cuando se confirme lo anterior.
+
+## Misiones
+
+- [ ] **Siguiente misión del Marauder** (`ClsExc050_00313`, id 313) no tiene script. Wyrnzoen la ofrece, pero el servidor la ignora.
 
 ## Combate
 

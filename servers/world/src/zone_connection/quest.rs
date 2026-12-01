@@ -1,15 +1,15 @@
 //! Quests!
 
 use crate::{
-    Event, ZoneConnection,
+    Event, ItemInfoQuery, ZoneConnection,
     common::adjust_quest_id,
     event::{EventHandler, dispatch_event},
-    inventory::Storage,
+    inventory::{Item, Storage},
     lua::LuaPlayer,
     zone_connection::PersistentQuest,
 };
 use kawari::{
-    common::{HandlerId, HandlerType, ObjectTypeId, ObjectTypeKind},
+    common::{ERR_INVENTORY_ADD_FAILED, HandlerId, HandlerType, ObjectTypeId, ObjectTypeKind},
     constants::COMPLETED_QUEST_BITMASK_SIZE,
     ipc::zone::{
         ActiveQuest, EventType, QuestActiveList, QuestTracker, ServerZoneIpcData,
@@ -104,7 +104,7 @@ impl ZoneConnection {
         self.save_progress();
     }
 
-    pub async fn finish_quest(&mut self, id: u32) {
+    pub async fn finish_quest(&mut self, id: u32, optional_reward: Option<usize>) {
         let adjusted_id = adjust_quest_id(id);
 
         // Remove it from our internal data model
@@ -139,6 +139,40 @@ impl ZoneConnection {
 
         // Add exp
         self.add_exp(rewards.0 as i32).await;
+
+        // Add item rewards
+        let item_rewards;
+        {
+            let mut game_data = self.game_data.lock();
+            item_rewards = game_data
+                .get_quest_item_rewards(id, optional_reward)
+                .into_iter()
+                .filter_map(|(item_id, quantity)| {
+                    let item = game_data
+                        .get_item_info(ItemInfoQuery::ById(item_id))
+                        .map(|info| Item::new(&info, quantity as i32));
+                    if item.is_none() {
+                        tracing::warn!("Quest reward item {item_id} doesn't exist, skipping it!");
+                    }
+                    item
+                })
+                .collect::<Vec<_>>();
+        }
+        if !item_rewards.is_empty() {
+            for item in item_rewards {
+                let item_id = item.item_id;
+                if self
+                    .player_data
+                    .inventory
+                    .add_in_next_free_slot(item)
+                    .is_none()
+                {
+                    tracing::error!("Failed to add quest reward item {item_id}, inventory full?");
+                    self.send_notice(ERR_INVENTORY_ADD_FAILED).await;
+                }
+            }
+            self.send_inventory().await;
+        }
 
         // Ensure its updated in the journal or whatever
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateQuest {

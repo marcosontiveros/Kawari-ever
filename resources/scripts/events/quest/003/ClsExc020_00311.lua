@@ -75,7 +75,8 @@ end
 
 local function try_complete(results, player)
     if results[1] == 1 then
-        player:finish_quest(EVENT_ID)
+        -- results[2] is the optional reward the player picked (if the quest offers any)
+        player:finish_quest(EVENT_ID, results[2])
     end
     player:finish_event()
 end

@@ -530,12 +530,16 @@ impl ZoneConnection {
                 LuaTask::AcceptQuest { id } => {
                     self.accept_quest(*id).await;
                 }
-                LuaTask::FinishQuest { id } => {
+                LuaTask::FinishQuest {
+                    id,
+                    optional_reward,
+                } => {
                     // this means "all"
                     if *id == 65535 {
                         self.finish_all_quests().await;
                     } else {
-                        self.finish_quest(*id).await;
+                        self.finish_quest(*id, optional_reward.map(|x| x as usize))
+                            .await;
                     }
                 }
                 LuaTask::GainStatusEffect {

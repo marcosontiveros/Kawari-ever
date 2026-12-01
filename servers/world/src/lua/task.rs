@@ -147,6 +147,8 @@ pub enum LuaTask {
     },
     FinishQuest {
         id: u32,
+        /// Index of the optional item reward the player picked, if any.
+        optional_reward: Option<u32>,
     },
     GainStatusEffect {
         effect_id: u16,
