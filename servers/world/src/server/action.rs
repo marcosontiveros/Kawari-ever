@@ -31,6 +31,13 @@ use kawari::{
     },
 };
 
+/// How often enemy attacks miss players. Retail captures show roughly 10-15%.
+const ENEMY_MISS_CHANCE: f32 = 0.12;
+/// How often players parry enemy attacks. Retail captures show roughly 10% for a Marauder.
+const PLAYER_PARRY_CHANCE: f32 = 0.10;
+/// How much a parry reduces the damage.
+const PARRY_REDUCTION_PERCENT: u32 = 20;
+
 /// How early an action can arrive before its recast is over without a warning, to allow for latency.
 const RECAST_TOLERANCE: Duration = Duration::from_millis(300);
 
@@ -158,6 +165,19 @@ pub fn execute_action(
         base_parameters: BaseParameters::default(),
         current_level: 0,
     };
+
+    // The cast (if any) is over once the action executes. Do this first, because the paths that return
+    // early below would otherwise leave an enemy "casting" forever, so it would never move or attack again.
+    {
+        let mut data = data.lock();
+        if let Some(instance) = data.find_actor_instance_mut(from_actor_id)
+            && let Some(NetworkedActor::Npc { casting, .. }) =
+                instance.find_actor_mut(from_actor_id)
+        {
+            *casting = false;
+        }
+    }
+
     // TODO: maybe move these misc effects to their own dedicated functions or something? I had some trouble remembering where this was
     // We need to set the player's mount id in their common spawn so both pillion works and also letting players see this existing actor's mount when they spawn.
     if request.action_type == ActionType::Mount {
@@ -381,7 +401,25 @@ pub fn execute_action(
                     }));
             }
 
-            for effect in &mut effects_builder.effects {
+            // Enemies attacking players can miss, and players can parry, like in retail.
+            let enemy_attacks_player = matches!(
+                instance.find_actor(from_actor_id),
+                Some(NetworkedActor::Npc { .. })
+            ) && matches!(
+                instance.find_actor(request.target.object_id),
+                Some(NetworkedActor::Player { .. })
+            );
+            let mut parried_effects = Vec::new();
+
+            for (effect_index, effect) in effects_builder.effects.iter_mut().enumerate() {
+                if enemy_attacks_player
+                    && matches!(effect.0, TargetEffectKind::Damage { .. })
+                    && fastrand::f32() < ENEMY_MISS_CHANCE
+                {
+                    effect.0 = TargetEffectKind::Miss;
+                    continue;
+                }
+
                 match &mut effect.0 {
                     TargetEffectKind::Damage {
                         amount,
@@ -402,6 +440,12 @@ pub fn execute_action(
                             )
                         {
                             *amount = parameters.mitigate_physical_damage(*amount);
+                        }
+
+                        if enemy_attacks_player && fastrand::f32() < PLAYER_PARRY_CHANCE {
+                            *amount =
+                                (*amount as u32 * (100 - PARRY_REDUCTION_PERCENT) / 100) as u16;
+                            parried_effects.push(effect_index);
                         }
 
                         let common_spawn = actor.get_common_spawn_mut();
@@ -545,6 +589,27 @@ pub fn execute_action(
             }
 
             // If this action is about to kill an enemy, remember which one, so the attacker's quests can count it.
+            // Parried hits use a different effect, with the same parameters as the damage they replace
+            for effect_index in parried_effects {
+                if let TargetEffectKind::Damage {
+                    amount,
+                    damage_type,
+                    damage_element,
+                    ..
+                } = effects_builder.effects[effect_index].0
+                {
+                    effects_builder.effects[effect_index].0 = TargetEffectKind::Unknown {
+                        magic: 6,
+                        param0: 0,
+                        param1: ((damage_element as u8) << 4) | damage_type as u8,
+                        param2: 0xF1,
+                        param3: 0,
+                        param4: 0,
+                        value: amount,
+                    };
+                }
+            }
+
             killed_enemy = match instance.find_actor(request.target.object_id) {
                 Some(NetworkedActor::Npc { spawn, .. })
                     if spawn.common.health_points == 0

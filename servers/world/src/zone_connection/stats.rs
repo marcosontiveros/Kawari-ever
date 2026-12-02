@@ -351,14 +351,15 @@ impl BaseParameters {
 
     /// Calculates amount of physical damage to apply based on potency, following the community's
     /// damage formula (Allagan Studies), including the random ±5%.
-    fn calc_physical_damage(&self, potency: u32) -> u16 {
+    /// Returns the damage and whether it was a critical hit.
+    fn calc_physical_damage(&self, potency: u32) -> (u16, bool) {
         let base =
             self.physical_damage_before_variance(potency, self.weapon_damage_factor() as f64);
         self.finish_damage(base)
     }
 
     /// Calculates auto-attack damage, which also scales with the weapon's delay.
-    fn calc_auto_attack_damage(&self, potency: u32) -> u16 {
+    fn calc_auto_attack_damage(&self, potency: u32) -> (u16, bool) {
         let delay_ms = if self.weapon_delay_ms > 0 {
             self.weapon_delay_ms
         } else {
@@ -403,14 +404,40 @@ impl BaseParameters {
         ((d1 * f_tnc / 1000) as f64 * weapon_factor / 100.0).floor() as u64
     }
 
-    /// Applies `damage_percent`, then the random variation.
-    fn finish_damage(&self, damage: u64) -> u16 {
+    /// Applies `damage_percent`, critical hits and then the random variation.
+    /// Returns the damage and whether it was a critical hit.
+    fn finish_damage(&self, damage: u64) -> (u16, bool) {
         let damage = if self.damage_percent > 0 {
             damage * self.damage_percent as u64 / 100
         } else {
             damage
         };
-        Self::apply_variance(damage)
+
+        let critical = fastrand::u32(0..1000) < self.critical_hit_rate();
+        let damage = if critical {
+            damage * self.critical_hit_multiplier() / 1000
+        } else {
+            damage
+        };
+
+        (Self::apply_variance(damage), critical)
+    }
+
+    /// How much critical hit is above the base value, scaled like retail.
+    fn critical_hit_bonus(&self) -> i64 {
+        let level_sub = self.base_speed.max(1) as i64;
+        let level_div = self.level_modifier.max(1) as i64;
+        (200 * (self.critical_hit as i64 - level_sub) / level_div).max(0)
+    }
+
+    /// Chance of a critical hit, in thousandths (50 = 5% at the base value).
+    fn critical_hit_rate(&self) -> u32 {
+        (self.critical_hit_bonus() + 50) as u32
+    }
+
+    /// Critical hit damage multiplier, in thousandths (1400 = x1.4 at the base value).
+    fn critical_hit_multiplier(&self) -> u64 {
+        (self.critical_hit_bonus() + 1400) as u64
     }
 
     /// Random damage variation of ±5%, like retail.
@@ -1042,5 +1069,22 @@ mod damage_tests {
         assert_eq!(parameters.physical_damage_before_variance(150, weapon), 16);
         // Maim combo: 26-29 in retail
         assert_eq!(parameters.physical_damage_before_variance(250, weapon), 27);
+    }
+
+    #[test]
+    fn critical_hits_at_base_stats() {
+        // 5% chance and x1.4 damage at the base critical hit value, like retail
+        let parameters = marauder(4, 31, 62);
+        let parameters = BaseParameters {
+            critical_hit: 62,
+            ..parameters
+        };
+        assert_eq!(parameters.critical_hit_rate(), 50);
+        assert_eq!(parameters.critical_hit_multiplier(), 1400);
+
+        let criticals = (0..2000)
+            .filter(|_| parameters.finish_damage(100).1)
+            .count();
+        assert!((40..=170).contains(&criticals), "{criticals}");
     }
 }
