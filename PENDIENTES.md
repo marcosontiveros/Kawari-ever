@@ -22,7 +22,10 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
   Datos de retail (captura en una FATE, Marauder nivel 3-4, STR 31, 200 HP):
   - Jugador: autoataque 9-11 (media 10,3), Heavy Swing 15-17 (crítico 22), Maim en combo 28-29 (sin combo 10). Unos **0,082 de daño por punto de potencia**; Kawari da 0,31 (casi 4 veces más).
   - Monstruos de la FATE: ~55 HP (mueren con 52-89 de daño). Autoataque (872) 2-6, habilidades 347 = 1-2 (aplica un estado), 976 = 4-6, 1006 = 16-17.
-  Plan: fórmula de retail (potencia, poder de ataque, determinación, daño del arma, nivel) y estadísticas de monstruos ajustadas a esos números. Falta el nivel y la vida máxima de esos monstruos (`SpawnNpc`, opcode 300) y el arma que llevaba el jugador.
+  - Monstruos de la FATE: nivel 2 y 51 HP (`base 1258`, `name 895`); otro de la zona: nivel 4 y 68 HP (`base 313`, `name 349`).
+  - Arma: Weathered War Axe (daño físico 8, retraso 3,20). Estadísticas a nivel 4: STR 31 (base 27), poder de ataque 31, DET 24, TNC 62, defensa 38.
+  - Con la fórmula de la comunidad (Allagan Studies) cuadra: unos 0,109 de daño por punto de potencia, con autoataque de potencia 90, Heavy Swing 150 y f(AP) ≈ 109 (modificador de poder de ataque de tanque ≈ 31 a estos niveles). Maim no tiene script en Kawari (no hace daño).
+  Plan: implementar esa fórmula para jugadores (potencia, f(AP), f(DET), f(TNC), daño del arma, retraso para el autoataque, ±5 %) y una tabla de vida y daño de monstruos por nivel ajustada a las capturas.
 - [ ] **IA de los monstruos.** Deambulan cada 10 s (`MOB_WANDER_TIME`) y dejan de perseguir si no encuentran camino en la navmesh. Mejorar: frecuencia de deambular, no perder el objetivo, y ajustar las posiciones de los dropins (vienen de Sapphire 3.x) a la navmesh.
 - [ ] **Alcance del autoataque con el tamaño real del monstruo.** Ahora se usa 4 yalms fijos para cuerpo a cuerpo; retail usa 3 yalms desde el borde de su cuerpo.
 
