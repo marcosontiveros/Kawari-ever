@@ -5,10 +5,9 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 ## Por validar en el juego (`avance/v0.3.0`)
 
 - [ ] **Kawari actualizado a la versión 7.58h1 del juego (2026.11.25)** con los cambios del proyecto original. Comprobar que el cliente actualizado entra y carga la zona.
-- [ ] Al completar una misión se entregan los objetos de recompensa (fijos y el opcional elegido).
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.
-- [ ] **El servidor ya no se congela** (`WATCHDOG ... npc_behavior`). Causa: el tick y el manejo de mensajes corrían en paralelo y tomaban los bloqueos de datos y de red en orden distinto. Ahora corren en la misma tarea.
+- [ ] **Los monstruos se quedan quietos y no se pueden usar habilidades** (el jugador sí se mueve), es decir, el bucle del servidor se detiene. Ya no es el bloqueo entre el tick y los mensajes (ahora corren en la misma tarea). Falta la línea `WATCHDOG` del vigilante detallado para saber en qué paso se queda.
 - [ ] Ya no aparece `desynced with the client's Oodle state` en combate (búfer de paquetes en la conexión de juego).
 - [ ] Quitar el vigilante temporal (`servers/world/src/server/watchdog.rs`) cuando se confirme lo anterior.
 
@@ -19,6 +18,7 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 ## Combate
 
 - [ ] **Números de daño en pantalla.** El servidor envía `ActionEffect` con el daño y la vida baja, pero el cliente no muestra los números (ni del jugador ni del monstruo). Probablemente algún campo del paquete no coincide con el cliente 7.x. Hace falta una referencia (captura o estructura documentada) antes de cambiarlo.
+- [ ] **Daño desproporcionado frente a retail.** Kawari calcula el daño como `potencia / 100 × fuerza` (`calc_physical_damage` en `servers/world/src/zone_connection/stats.rs`), igual para jugadores y monstruos: sin daño del arma, sin defensa del objetivo, sin diferencia de nivel ni variación aleatoria. Los monstruos usan la misma fórmula de estadísticas que los jugadores. Plan: implementar la fórmula de retail (potencia, poder de ataque, determinación, daño del arma, defensa, ±5 %) y calibrarla con los `ActionEffect1` (842), `PlayerStats` (439) y `UpdateHpMpTp` (525) de la captura.
 - [ ] **IA de los monstruos.** Deambulan cada 10 s (`MOB_WANDER_TIME`) y dejan de perseguir si no encuentran camino en la navmesh. Mejorar: frecuencia de deambular, no perder el objetivo, y ajustar las posiciones de los dropins (vienen de Sapphire 3.x) a la navmesh.
 - [ ] **Alcance del autoataque con el tamaño real del monstruo.** Ahora se usa 4 yalms fijos para cuerpo a cuerpo; retail usa 3 yalms desde el borde de su cuerpo.
 

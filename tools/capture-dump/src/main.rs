@@ -19,6 +19,9 @@ Usage:
       Prints the packets whose contents include <number> as a 16-bit or 32-bit value, with their bytes.
   kawari-capture-dump <capture.cfcap> opcode <opcode> [<opcode>...] [options]
       Prints the packets with these opcodes, with their bytes.
+  kawari-capture-dump <capture.cfcap> check [options]
+      Compares every opcode in the capture with Kawari's opcodes.yml: whether Kawari knows it,
+      and whether the packet size matches. Only prints opcodes, names and sizes, no contents.
 
 Options:
   --from HH:MM:SS     Only packets at or after this time.
@@ -54,6 +57,7 @@ enum Mode {
     Summary,
     Find(u32),
     Opcodes(Vec<u16>),
+    Check,
 }
 
 struct Options {
@@ -90,6 +94,19 @@ fn main() {
         }
     };
 
+    if let Mode::Check = options.mode {
+        let packets: Vec<&Packet> = packets
+            .iter()
+            .filter(|packet| {
+                let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
+                !(options.from.is_some_and(|from| seconds_of_day < from)
+                    || options.to.is_some_and(|to| seconds_of_day > to))
+            })
+            .collect();
+        print_check(&packets, &names);
+        return;
+    }
+
     let mut shown = 0;
     for packet in &packets {
         let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
@@ -101,6 +118,7 @@ fn main() {
 
         let show_bytes = match &options.mode {
             Mode::Summary => false,
+            Mode::Check => unreachable!(),
             Mode::Find(value) => {
                 if !contains_value(&packet.data, *value) {
                     continue;
@@ -156,6 +174,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
 
     let mode = match mode_name.as_str() {
         "summary" => Mode::Summary,
+        "check" => Mode::Check,
         "find" => {
             let value = positional.first().ok_or("find needs a number")?;
             Mode::Find(parse_number(value)?)
@@ -234,8 +253,15 @@ fn contains_value(data: &[u8], value: u32) -> bool {
     data.windows(4).any(|window| window == needle)
 }
 
-/// Returns (server to client, client to server) opcode name tables.
-fn load_opcode_names(path: &str) -> HashMap<(bool, u16), String> {
+/// A packet as Kawari's opcodes.yml describes it.
+struct OpcodeInfo {
+    name: String,
+    /// Size of the data after the IPC header.
+    size: Option<u64>,
+}
+
+/// Returns Kawari's zone opcodes, keyed by (server to client, opcode).
+fn load_opcode_names(path: &str) -> HashMap<(bool, u16), OpcodeInfo> {
     let mut names = HashMap::new();
     let Ok(contents) = std::fs::read_to_string(path) else {
         return names;
@@ -258,7 +284,13 @@ fn load_opcode_names(path: &str) -> HashMap<(bool, u16), String> {
                 entry.get("name").and_then(|x| x.as_str()),
                 entry.get("opcode").and_then(|x| x.as_u64()),
             ) {
-                names.insert((from_server, opcode as u16), name.to_string());
+                names.insert(
+                    (from_server, opcode as u16),
+                    OpcodeInfo {
+                        name: name.to_string(),
+                        size: entry.get("size").and_then(|x| x.as_u64()),
+                    },
+                );
             }
         }
     }
@@ -267,14 +299,14 @@ fn load_opcode_names(path: &str) -> HashMap<(bool, u16), String> {
 
 fn print_packet(
     packet: &Packet,
-    names: &HashMap<(bool, u16), String>,
+    names: &HashMap<(bool, u16), OpcodeInfo>,
     utc_offset_hours: i64,
     show_bytes: bool,
 ) {
     let direction = if packet.from_server { "S->C" } else { "C->S" };
     let name = names
         .get(&(packet.from_server, packet.opcode))
-        .map(|x| x.as_str())
+        .map(|x| x.name.as_str())
         .unwrap_or("?");
     println!(
         "{} {direction} opcode {:5} (0x{:04X}) {:<28} {:5} bytes  actors {:08X} -> {:08X}",
@@ -292,6 +324,118 @@ fn print_packet(
             let hex: Vec<String> = chunk.iter().map(|x| format!("{x:02X}")).collect();
             println!("    {:04X}: {}", i * 16, hex.join(" "));
         }
+    }
+}
+
+/// What the capture shows for one opcode in one direction.
+#[derive(Default)]
+struct SeenOpcode {
+    count: usize,
+    sizes: std::collections::BTreeSet<usize>,
+}
+
+/// Groups the capture's packets by direction and opcode.
+fn collect_seen(packets: &[&Packet]) -> std::collections::BTreeMap<(bool, u16), SeenOpcode> {
+    let mut seen: std::collections::BTreeMap<(bool, u16), SeenOpcode> = Default::default();
+    for packet in packets {
+        let entry = seen.entry((packet.from_server, packet.opcode)).or_default();
+        entry.count += 1;
+        entry.sizes.insert(packet.data.len());
+    }
+    seen
+}
+
+fn format_sizes(sizes: &std::collections::BTreeSet<usize>) -> String {
+    sizes
+        .iter()
+        .map(|x| x.to_string())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Prints how the capture's opcodes compare with Kawari's.
+fn print_check(packets: &[&Packet], names: &HashMap<(bool, u16), OpcodeInfo>) {
+    let seen = collect_seen(packets);
+    let direction = |from_server: bool| if from_server { "S->C" } else { "C->S" };
+
+    let mut matching = Vec::new();
+    let mut wrong_size = Vec::new();
+    let mut unknown = Vec::new();
+    for ((from_server, opcode), info) in &seen {
+        match names.get(&(*from_server, *opcode)) {
+            Some(kawari) => {
+                let size_ok = kawari
+                    .size
+                    .is_none_or(|size| info.sizes.iter().all(|x| *x as u64 == size));
+                if size_ok {
+                    matching.push((*from_server, *opcode, kawari, info));
+                } else {
+                    wrong_size.push((*from_server, *opcode, kawari, info));
+                }
+            }
+            None => unknown.push((*from_server, *opcode, info)),
+        }
+    }
+
+    println!(
+        "== Size differs from Kawari ({}): wrong opcode, or the struct changed",
+        wrong_size.len()
+    );
+    for (from_server, opcode, kawari, info) in &wrong_size {
+        println!(
+            "  {} opcode {opcode:5} {:<32} capture {:>12} bytes, Kawari {:>5}  ({} packets)",
+            direction(*from_server),
+            kawari.name,
+            format_sizes(&info.sizes),
+            kawari.size.map(|x| x.to_string()).unwrap_or_default(),
+            info.count
+        );
+    }
+
+    println!();
+    println!(
+        "== Not in Kawari ({}): with Kawari packets of the same size that the capture never shows",
+        unknown.len()
+    );
+    for (from_server, opcode, info) in &unknown {
+        // Kawari packets with the same direction and size, whose opcode doesn't appear in the capture.
+        // If Kawari has the wrong opcode for a packet, it's likely one of these.
+        let candidates: Vec<&str> = names
+            .iter()
+            .filter(|((kawari_from_server, kawari_opcode), kawari)| {
+                *kawari_from_server == *from_server
+                    && !seen.contains_key(&(*kawari_from_server, *kawari_opcode))
+                    && kawari
+                        .size
+                        .is_some_and(|size| info.sizes.iter().any(|x| *x as u64 == size))
+            })
+            .map(|(_, kawari)| kawari.name.as_str())
+            .collect();
+        let mut candidates = candidates;
+        candidates.sort();
+        println!(
+            "  {} opcode {opcode:5} {:>12} bytes ({} packets){}",
+            direction(*from_server),
+            format_sizes(&info.sizes),
+            info.count,
+            if candidates.is_empty() {
+                String::new()
+            } else {
+                format!("  maybe: {}", candidates.join(", "))
+            }
+        );
+    }
+
+    println!();
+    println!("== Matching Kawari ({})", matching.len());
+    for (from_server, opcode, kawari, info) in &matching {
+        println!(
+            "  {} opcode {opcode:5} {:<32} {:>12} bytes ({} packets)",
+            direction(*from_server),
+            kawari.name,
+            format_sizes(&info.sizes),
+            info.count
+        );
     }
 }
 
@@ -570,6 +714,24 @@ mod tests {
         // The chat frame must be skipped
         let opcodes: Vec<u16> = packets.iter().map(|x| x.opcode).collect();
         assert_eq!(opcodes, vec![0x10, 0x30]);
+    }
+
+    #[test]
+    fn checks_opcodes_against_kawari() {
+        let packet = |from_server, opcode, size| Packet {
+            timestamp_ms: 0,
+            from_server,
+            opcode,
+            source_actor: 0,
+            target_actor: 0,
+            data: vec![0; size],
+        };
+        let packets = [packet(true, 1, 8), packet(true, 1, 8), packet(false, 2, 16)];
+        let packets: Vec<&Packet> = packets.iter().collect();
+        let seen = collect_seen(&packets);
+        assert_eq!(seen[&(true, 1)].count, 2);
+        assert_eq!(format_sizes(&seen[&(true, 1)].sizes), "8");
+        assert_eq!(seen[&(false, 2)].count, 1);
     }
 
     #[test]
