@@ -365,17 +365,15 @@ impl ZoneConnection {
                 );
             }
 
-            let Some(handler) =
-                dispatch_event(
-                    handler_id,
-                    None,
-                    self.game_data.clone(),
-                    self,
-                    actor_id,
-                    None,
-                    self.database.clone(),
-                )
-            else {
+            let Some(handler) = dispatch_event(
+                handler_id,
+                None,
+                self.game_data.clone(),
+                self,
+                actor_id,
+                None,
+                self.database.clone(),
+            ) else {
                 continue;
             };
 
