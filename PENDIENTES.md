@@ -6,7 +6,7 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 
 - [ ] **Kawari actualizado a la versión 7.58h1 del juego (2026.11.25)** con los cambios del proyecto original. Comprobar que el cliente actualizado entra y carga la zona.
 - [ ] **Contadores del diario con la estructura corregida** (variables en el byte 10, confirmado con una captura del servidor oficial). Comprobar que el rastreador y el diario muestran los contadores.
-- [ ] **Aviso en pantalla de cada muerte** ("Wharf Rat 1/3"), paquete `QuestNotice` (opcode 440, sacado de la captura). El número de aviso es el índice del enemigo (0 = Wharf Rat, 1 = Lost Lamb, 2 = Little Ladybug), como en Sapphire; si sale el nombre de otro enemigo, hay que revisar ese reparto.
+- [ ] **Aviso en pantalla de cada muerte** ("Wharf Rat 1/3"), paquete `QuestNotice` (opcode 440). Ya aparece. El número de aviso es el índice del objetivo de la misión (0 = "Speak with the axe master"); se usa 1 = Wharf Rat, 2 = Lost Lamb, 3 = Little Ladybug. Falta confirmar ese orden.
 - [ ] Al completar una misión se entregan los objetos de recompensa (fijos y el opcional elegido).
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.

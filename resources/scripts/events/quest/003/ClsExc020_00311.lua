@@ -28,11 +28,12 @@ KILLS_NEEDED = 3
 --   ENEMY2 -> UI8BL (low half of variable B)
 -- Confirmed against a retail capture. Retail also keeps the number of enemy types that reached
 -- KILLS_NEEDED in UI8AH (the high half of variable A).
--- notice is the on-screen message to show ("Wharf Rat 1/3"), which is the enemy index.
+-- notice is the on-screen message to show ("Wharf Rat 1/3"). It's the index of the quest's objective
+-- (ToDo) text, and 0 is "Speak with the axe master" from sequence 1, so the kills start at 1.
 KILL_COUNTERS = {
-    [ENEMY0 or 347] = { variable = 1, high = false, notice = 0 },
-    [ENEMY1 or 338] = { variable = 2, high = true, notice = 1 },
-    [ENEMY2 or 49]  = { variable = 2, high = false, notice = 2 },
+    [ENEMY0 or 347] = { variable = 1, high = false, notice = 1 },
+    [ENEMY1 or 338] = { variable = 2, high = true, notice = 2 },
+    [ENEMY2 or 49]  = { variable = 2, high = false, notice = 3 },
 }
 
 COMPLETED_TYPES_COUNTER = { variable = 1, high = true }

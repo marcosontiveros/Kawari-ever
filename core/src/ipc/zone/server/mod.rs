@@ -601,7 +601,7 @@ pub enum ServerZoneIpcData {
     QuestNotice {
         /// The quest's full handler id (for example 0x00010137 for quest 311).
         handler_id: u32,
-        /// Which of the quest's messages to show. For kill objectives it's the enemy index (ENEMY0, ENEMY1, ...).
+        /// Which of the quest's objective (ToDo) texts to show, for example 0 for the first one.
         notice_id: u8,
         /// How many of `args` are used.
         #[brw(pad_after = 2)]
