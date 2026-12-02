@@ -22,6 +22,10 @@ Usage:
   kawari-capture-dump <capture.cfcap> combat [options]
       Prints combat already decoded: enemies appearing (level and HP), casts, every hit with its
       damage, HP changes, and your class/level. No names or account details are printed.
+  kawari-capture-dump <capture.cfcap> events [options]
+      Prints the event and quest flow already decoded: talking to NPCs, events starting and
+      finishing, scenes and their parameters, the client's answers, and quests being accepted,
+      updated (sequence and variables) and finished. No names or account details are printed.
   kawari-capture-dump <capture.cfcap> check [options]
       Compares every opcode in the capture with Kawari's opcodes.yml: whether Kawari knows it,
       and whether the packet size matches. Only prints opcodes, names and sizes, no contents.
@@ -64,6 +68,7 @@ enum Mode {
     Opcodes(Vec<u16>),
     Check,
     Combat,
+    Events,
 }
 
 struct Options {
@@ -112,6 +117,33 @@ fn main() {
             })
             .collect();
         print_check(&packets, &names);
+        return;
+    }
+
+    if let Mode::Events = options.mode {
+        for packet in &packets {
+            let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
+            if !options.actors.is_empty()
+                && !options.actors.contains(&packet.source_actor)
+                && !options.actors.contains(&packet.target_actor)
+            {
+                continue;
+            }
+            if options.from.is_some_and(|from| seconds_of_day < from)
+                || options.to.is_some_and(|to| seconds_of_day > to)
+            {
+                continue;
+            }
+            let Some(name) = names.get(&(packet.from_server, packet.opcode)) else {
+                continue;
+            };
+            if let Some(line) = describe_event_packet(packet, &name.name) {
+                println!(
+                    "{} {line}",
+                    format_time(packet.timestamp_ms, options.utc_offset_hours)
+                );
+            }
+        }
         return;
     }
 
@@ -169,7 +201,7 @@ fn main() {
 
         let show_bytes = match &options.mode {
             Mode::Summary => false,
-            Mode::Check | Mode::Combat => unreachable!(),
+            Mode::Check | Mode::Combat | Mode::Events => unreachable!(),
             Mode::Find(value) => {
                 if !contains_value(&packet.data, *value) {
                     continue;
@@ -236,6 +268,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
         "summary" => Mode::Summary,
         "check" => Mode::Check,
         "combat" => Mode::Combat,
+        "events" => Mode::Events,
         "find" => {
             let value = positional.first().ok_or("find needs a number")?;
             Mode::Find(parse_number(value)?)
@@ -512,6 +545,118 @@ fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<St
         ));
     }
     None
+}
+
+/// Formats an event handler id, naming quests (handler type 1) by their quest id.
+fn format_handler(handler_id: u32) -> String {
+    if handler_id >> 16 == 1 {
+        format!("quest {} ({handler_id:08X})", handler_id & 0xFFFF)
+    } else {
+        format!("handler {handler_id:08X}")
+    }
+}
+
+/// Reads `count` 32-bit parameters starting at `offset`.
+fn read_params(data: &[u8], offset: usize, count: usize) -> String {
+    let params: Vec<String> = (0..count)
+        .filter_map(|i| read_u32(data, offset + i * 4))
+        .map(|x| (x as i32).to_string())
+        .collect();
+    format!("[{}]", params.join(", "))
+}
+
+/// Decodes the event and quest packets, by their name in opcodes.yml. Offsets are for game version 2026.11.25.
+fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
+    let data = &packet.data;
+    let line = match (packet.from_server, name) {
+        (true, "EventStart") => format!(
+            "S EventStart    {} target {:08X} type {} flags {} arg {}",
+            format_handler(read_u32(data, 8)?),
+            read_u32(data, 0)?,
+            data.get(12)?,
+            data.get(13)?,
+            read_u32(data, 16)?
+        ),
+        (true, name) if name.starts_with("EventScene") => {
+            let count = *data.get(24)? as usize;
+            format!(
+                "S {name:<14} {} scene {} flags {:08X} unk {} params {}",
+                format_handler(read_u32(data, 8)?),
+                read_u16(data, 12)?,
+                read_u32(data, 16)?,
+                read_u32(data, 20)?,
+                read_params(data, 28, count)
+            )
+        }
+        (true, "EventFinish") => format!(
+            "S EventFinish   {} type {} result {} arg {}",
+            format_handler(read_u32(data, 0)?),
+            data.get(4)?,
+            data.get(5)?,
+            read_u32(data, 8)?
+        ),
+        (true, "UpdateQuest") => {
+            let variables: Vec<String> = data
+                .get(14..20)?
+                .iter()
+                .map(|x| format!("{x:02X}"))
+                .collect();
+            format!(
+                "S UpdateQuest   index {} quest {} sequence {} flags {} classjob {} variables {}",
+                data.first()?,
+                read_u16(data, 4)?,
+                data.get(6)?,
+                data.get(7)?,
+                data.get(8)?,
+                variables.join(" ")
+            )
+        }
+        (true, "AcceptQuest") => format!("S AcceptQuest   quest {}", read_u32(data, 0)?),
+        (true, "FinishQuest") => format!("S FinishQuest   quest {}", read_u32(data, 0)?),
+        (true, "QuestNotice") => format!(
+            "S QuestNotice   {} notice {} values {}",
+            format_handler(read_u32(data, 0)?),
+            data.get(4)?,
+            read_params(data, 8, (*data.get(5)? as usize).min(2))
+        ),
+        (false, "StartTalkEvent") => format!(
+            "C StartTalk     {} actor {:08X}",
+            format_handler(read_u32(data, 8)?),
+            read_u32(data, 0)?
+        ),
+        (false, name)
+            if name.starts_with("EventReturnHandler") || name.starts_with("EventYieldHandler") =>
+        {
+            let count = *data.get(7)? as usize;
+            format!(
+                "C {:<14} {} scene {} {} {} results {}",
+                if name.starts_with("EventReturn") {
+                    "EventReturn"
+                } else {
+                    "EventYield"
+                },
+                format_handler(read_u32(data, 0)?),
+                read_u16(data, 4)?,
+                if name.starts_with("EventReturn") {
+                    "error"
+                } else {
+                    "yield"
+                },
+                data.get(6)?,
+                read_params(data, 8, count)
+            )
+        }
+        (false, "StartWalkInEvent") => format!(
+            "C StartWalkIn   {} arg {}",
+            format_handler(read_u32(data, 4)?),
+            read_u32(data, 0)?
+        ),
+        (false, "EnterTerritoryEvent") => {
+            format!("C EnterTerritory {}", format_handler(read_u32(data, 0)?))
+        }
+        _ => return None,
+    };
+    Some(line)
 }
 
 /// What the capture shows for one opcode in one direction.
@@ -948,6 +1093,28 @@ mod tests {
             describe_combat_packet(&packet, &opcodes).unwrap(),
             "ACTION 40003F3A -> 10124D79 action 370 (lock 0.00s): damage 4 (type 3), combo action 370"
         );
+    }
+
+    #[test]
+    fn describes_quest_updates() {
+        // Way of the Marauder's counters from a retail capture
+        let mut data = vec![0u8; 24];
+        data[4..20].copy_from_slice(&[
+            0x37, 0x01, 0x02, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x23, 0x13, 0, 0, 0, 0,
+        ]);
+        let packet = Packet {
+            timestamp_ms: 0,
+            from_server: true,
+            opcode: 546,
+            source_actor: 0,
+            target_actor: 0,
+            data,
+        };
+        assert_eq!(
+            describe_event_packet(&packet, "UpdateQuest").unwrap(),
+            "S UpdateQuest   index 0 quest 311 sequence 2 flags 0 classjob 3 variables 23 13 00 00 00 00"
+        );
+        assert_eq!(format_handler(0x00010137), "quest 311 (00010137)");
     }
 
     #[test]
