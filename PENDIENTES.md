@@ -18,7 +18,11 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 ## Combate
 
 - [ ] **Números de daño en pantalla.** El servidor envía `ActionEffect` con el daño y la vida baja, pero el cliente no muestra los números (ni del jugador ni del monstruo). Probablemente algún campo del paquete no coincide con el cliente 7.x. Hace falta una referencia (captura o estructura documentada) antes de cambiarlo.
-- [ ] **Daño desproporcionado frente a retail.** Kawari calcula el daño como `potencia / 100 × fuerza` (`calc_physical_damage` en `servers/world/src/zone_connection/stats.rs`), igual para jugadores y monstruos: sin daño del arma, sin defensa del objetivo, sin diferencia de nivel ni variación aleatoria. Los monstruos usan la misma fórmula de estadísticas que los jugadores. Plan: implementar la fórmula de retail (potencia, poder de ataque, determinación, daño del arma, defensa, ±5 %) y calibrarla con los `ActionEffect1` (842), `PlayerStats` (439) y `UpdateHpMpTp` (525) de la captura.
+- [ ] **Daño desproporcionado frente a retail.** Kawari calcula el daño como `potencia / 100 × fuerza` (`calc_physical_damage` en `servers/world/src/zone_connection/stats.rs`), igual para jugadores y monstruos: sin daño del arma, sin defensa ni nivel del objetivo, sin variación aleatoria. Los monstruos usan la misma fórmula de estadísticas que los jugadores.
+  Datos de retail (captura en una FATE, Marauder nivel 3-4, STR 31, 200 HP):
+  - Jugador: autoataque 9-11 (media 10,3), Heavy Swing 15-17 (crítico 22), Maim en combo 28-29 (sin combo 10). Unos **0,082 de daño por punto de potencia**; Kawari da 0,31 (casi 4 veces más).
+  - Monstruos de la FATE: ~55 HP (mueren con 52-89 de daño). Autoataque (872) 2-6, habilidades 347 = 1-2 (aplica un estado), 976 = 4-6, 1006 = 16-17.
+  Plan: fórmula de retail (potencia, poder de ataque, determinación, daño del arma, nivel) y estadísticas de monstruos ajustadas a esos números. Falta el nivel y la vida máxima de esos monstruos (`SpawnNpc`, opcode 300) y el arma que llevaba el jugador.
 - [ ] **IA de los monstruos.** Deambulan cada 10 s (`MOB_WANDER_TIME`) y dejan de perseguir si no encuentran camino en la navmesh. Mejorar: frecuencia de deambular, no perder el objetivo, y ajustar las posiciones de los dropins (vienen de Sapphire 3.x) a la navmesh.
 - [ ] **Alcance del autoataque con el tamaño real del monstruo.** Ahora se usa 4 yalms fijos para cuerpo a cuerpo; retail usa 3 yalms desde el borde de su cuerpo.
 
