@@ -224,6 +224,7 @@ fn server_logic_tick(
         let rested_exp_counter = data.rested_exp_counter;
         let party_positions_counter = data.party_positions_counter;
 
+        watchdog::stage("server_logic_tick: cleanup_dead_instances");
         data.cleanup_dead_instances();
 
         // Send a periodic update to all parties about where their members are in the world.
@@ -237,6 +238,7 @@ fn server_logic_tick(
             let mut haters = HashMap::new();
             watchdog::stage("npc_behavior");
             npc_behavior::npc_behavior(network.clone(), game_data.clone(), instance, &mut haters);
+            watchdog::stage("server_logic_tick: player area checks");
 
             let mut actors_now_gimmick_jumping = Vec::new();
             let mut actors_now_inside_instance_exits = Vec::new();
@@ -862,7 +864,7 @@ pub async fn server_main_loop(
         let Some(msg) = msg else {
             break;
         };
-        watchdog::stage("handling a message");
+        watchdog::stage_message(&msg);
         let mut to_remove = Vec::new();
 
         let mut handled = handle_chat_messages(

@@ -12,6 +12,8 @@ const STALL_THRESHOLD: Duration = Duration::from_secs(10);
 
 static LAST_PROGRESS_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_STAGE: Mutex<&'static str> = Mutex::new("not started");
+/// Which message was being handled, when the last stage is "handling a message".
+static LAST_MESSAGE: Mutex<String> = Mutex::new(String::new());
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -26,6 +28,19 @@ pub fn stage(stage: &'static str) {
         *last_stage = stage;
     }
     LAST_PROGRESS_MS.store(now_ms(), Ordering::Relaxed);
+}
+
+/// Records that the server started handling `msg`.
+pub fn stage_message(msg: &crate::ToServer) {
+    let name = format!("{msg:?}");
+    let end = name
+        .find(|c: char| !c.is_alphanumeric() && c != '_')
+        .unwrap_or(name.len());
+    if let Ok(mut last_message) = LAST_MESSAGE.lock() {
+        last_message.clear();
+        last_message.push_str(&name[..end]);
+    }
+    stage("handling a message");
 }
 
 /// Starts the thread that reports a stalled server tick.
@@ -50,8 +65,9 @@ pub fn spawn() {
             last_reported_ms = last_progress_ms;
 
             let stage = LAST_STAGE.lock().map(|x| *x).unwrap_or("unknown");
+            let message = LAST_MESSAGE.lock().map(|x| x.clone()).unwrap_or_default();
             tracing::error!(
-                "WATCHDOG: The server tick has been stuck for {} seconds! Last step reached: {stage}",
+                "WATCHDOG: The server tick has been stuck for {} seconds! Last step reached: {stage} (last message: {message})",
                 stalled_for.as_secs()
             );
         }

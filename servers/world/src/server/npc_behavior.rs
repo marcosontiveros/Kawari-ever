@@ -142,6 +142,7 @@ pub fn npc_behavior(
     let mut new_action_requests = Vec::new();
     let mut new_timeline_states = Vec::new();
 
+    super::watchdog::stage("npc_behavior: updating npcs");
     // mut pass
     for (id, actor) in &mut instance.actors {
         if let NetworkedActor::Npc {
@@ -192,7 +193,9 @@ pub fn npc_behavior(
                         .character_data_flags
                         .contains(CharacterDataFlag::HOSTILE)
                 {
+                    super::watchdog::stage("npc_behavior: locking game data (enemies)");
                     let mut game_data = game_data.lock();
+                    super::watchdog::stage("npc_behavior: updating npcs");
                     let possible_enemies =
                         game_data.get_battalion_enemies(spawn.common.battalion as u32);
 
@@ -220,11 +223,13 @@ pub fn npc_behavior(
                     && Instant::now().duration_since(*last_wander_timestamp) > MOB_WANDER_TIME
                 {
                     // TODO: don't wander too far off
+                    super::watchdog::stage("npc_behavior: find_wander_position");
                     *current_target = Some(NpcTarget::Position(
                         instance
                             .navmesh
                             .find_wander_position(spawn.common.position.0),
                     ));
+                    super::watchdog::stage("npc_behavior: updating npcs");
                     *last_wander_timestamp = Instant::now();
                 }
 
@@ -282,10 +287,12 @@ pub fn npc_behavior(
 
                     let current_pos = spawn.common.position.0;
                     if needs_repath {
+                        super::watchdog::stage("npc_behavior: calculate_path");
                         let path: VecDeque<Vec3A> = instance
                             .navmesh
                             .calculate_path(current_pos, target_pos)
                             .into();
+                        super::watchdog::stage("npc_behavior: updating npcs");
 
                         *current_path = path.clone();
 
@@ -395,12 +402,14 @@ pub fn npc_behavior(
         }
     }
 
+    super::watchdog::stage("npc_behavior: sending moves");
     // inform clients of the NPCs new positions
     for (id, msg) in actor_moves {
         let mut network = network.lock();
         network.send_in_range_instance(id, instance, msg, DestinationNetwork::ZoneClients);
     }
 
+    super::watchdog::stage("npc_behavior: queuing actions");
     for (id, request, cast_time) in new_action_requests {
         if cast_time == 0.0 {
             instance.insert_task(
@@ -464,6 +473,7 @@ pub fn npc_behavior(
         }
     }
 
+    super::watchdog::stage("npc_behavior: hate list");
     // create hate list
     for (id, actor) in &instance.actors {
         if let NetworkedActor::Npc {
