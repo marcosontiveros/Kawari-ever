@@ -4,6 +4,9 @@ We currently support scripting CustomTalk and Quest events with Lua.
 
 ## Globals
 
+For certain events, you also have access to globals stored client-side.
+Any available ones are printed to the world server log when starting said event.
+
 ### `EVENT_ID`
 
 Integer representation of the event ID.
@@ -24,8 +27,9 @@ Can be set by the script to override the condition set when the event is running
 
 Can be set by the script to disable event position rollback. If not set, defaults to `false`.
 
-For certain events, you also have access to some globals set by the client.
-Any available ones are printed to the world server log when starting said event.
+### `ARGS2`
+
+Access to `args2` of SpawnObject, if applicable.
 
 ## Functions
 

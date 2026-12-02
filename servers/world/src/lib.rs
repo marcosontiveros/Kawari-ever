@@ -10,7 +10,7 @@ use diesel::sql_types::Text;
 use diesel::sqlite::Sqlite;
 use kawari::constants::{CLASSJOB_ARRAY_SIZE, SHARED_FATES_SIZE};
 use serde_derive::{Deserialize, Serialize};
-pub use zone_connection::{ObsfucationData, PlayerData, ZoneConnection};
+pub use zone_connection::{PlayerData, ZoneConnection};
 
 mod database;
 pub use database::{Content, Unlock, WorldDatabase};
@@ -24,7 +24,7 @@ mod status_effects;
 pub use status_effects::StatusEffects;
 
 mod server;
-pub use server::{InstanceQuery, Party, server_main_loop};
+pub use server::{InstanceQuery, MapRange, Party, server_main_loop};
 
 mod custom_ipc_connection;
 pub use custom_ipc_connection::CustomIpcConnection;
@@ -143,7 +143,12 @@ pub fn test_game_data() -> Option<&'static mut GameData> {
         return None;
     }
 
-    static mut DEEP_THOUGHT: std::sync::LazyLock<GameData> =
-        std::sync::LazyLock::new(|| GameData::new());
-    unsafe { Some(&mut *DEEP_THOUGHT) }
+    static mut GAME_DATA: std::sync::LazyLock<GameData> = std::sync::LazyLock::new(|| {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(GameData::new())
+    });
+    unsafe { Some(&mut *GAME_DATA) }
 }

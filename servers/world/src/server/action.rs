@@ -16,7 +16,7 @@ use crate::{
         network::{DestinationNetwork, NetworkState},
         task::QueuedTaskData,
     },
-    zone_connection::{BaseParameters, TeleportQuery},
+    zone_connection::BaseParameters,
 };
 use kawari::{
     common::{ANIMATION_LOCK_TIME, COMBO_TIMEOUT, CharacterMode, ObjectId, STRIKING_DUMMY_NAME_ID},
@@ -191,15 +191,25 @@ pub fn execute_action(
             return;
         };
 
-        lua_player.player_data.teleport_query = match actor {
-            NetworkedActor::Player { teleport_query, .. } => teleport_query.clone(),
-            _ => TeleportQuery::default(),
-        };
-        lua_player.base_parameters = match actor {
-            NetworkedActor::Player { parameters, .. } => parameters.clone(),
-            NetworkedActor::Npc { parameters, .. } => parameters.clone(),
-            _ => BaseParameters::default(),
-        };
+        // Fill in the actor id: this is needed for things like teleporting to housing estates to work!
+        lua_player.player_data.character.actor_id = from_actor_id; // TODO: If this messes up NPCs in some fashion, it's okay to move it into the match below
+
+        match actor {
+            NetworkedActor::Player {
+                teleport_query,
+                parameters,
+                spawn,
+                ..
+            } => {
+                lua_player.player_data.teleport_query = teleport_query.clone();
+                lua_player.base_parameters = parameters.clone();
+                lua_player.player_data.character.content_id = spawn.content_id as i64;
+            }
+            NetworkedActor::Npc { parameters, .. } => {
+                lua_player.base_parameters = parameters.clone()
+            }
+            _ => {}
+        }
 
         common_spawn = actor.get_common_spawn().clone();
         lua_player.current_level = common_spawn.level;

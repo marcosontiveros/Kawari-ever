@@ -166,6 +166,11 @@ pub enum LuaTask {
         id: u32,
         variables: [u8; 6],
     },
+    QuestNotice {
+        id: u32,
+        notice_id: u8,
+        args: Vec<u32>,
+    },
     CancelQuest {
         id: u32,
     },

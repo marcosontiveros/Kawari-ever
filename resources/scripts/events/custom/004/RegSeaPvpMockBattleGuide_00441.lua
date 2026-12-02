@@ -13,3 +13,7 @@ function onReturn(scene, results, player)
     player:start_event(target_event_id, EVENT_TYPE_NEST, 0)
     player:play_scene(0, HIDE_HOTBAR | NO_DEFAULT_CAMERA, {})
 end
+
+function onNestedEventFinished(handler, results, player)
+    player:finish_event()
+end

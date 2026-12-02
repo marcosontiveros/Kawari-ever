@@ -10,8 +10,8 @@ end
 function onReturn(scene, results, player)
     if results[1] == 1 then
         -- Enter the estate hall
-        local house_id = 0 -- TODO: placeholder
-        player:change_territory_house(house_id)
+        local plot_index = (ARGS2 >> 8) & 0xFF
+        player:change_territory_house(0) -- TODO: placeholder
     end
     player:finish_event()
 end

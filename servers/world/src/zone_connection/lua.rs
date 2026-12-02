@@ -521,6 +521,7 @@ impl ZoneConnection {
                                     object_type: ObjectTypeKind::None,
                                 },
                                 player,
+                                &mut *self,
                             )
                             .await;
 
@@ -562,6 +563,13 @@ impl ZoneConnection {
                 LuaTask::QuestVariables { id, variables } => {
                     self.set_quest_variables(*id, *variables).await;
                 }
+                LuaTask::QuestNotice {
+                    id,
+                    notice_id,
+                    args,
+                } => {
+                    self.send_quest_notice(*id, *notice_id, args).await;
+                }
                 LuaTask::CancelQuest { id } => {
                     self.cancel_quest(*id).await;
                 }
@@ -579,9 +587,7 @@ impl ZoneConnection {
                         .send(ToServer::LeaveContent(
                             self.id,
                             self.player_data.character.actor_id,
-                            self.old_zone_id,
-                            self.old_position,
-                            self.old_rotation,
+                            self.old_location.unwrap(),
                         ))
                         .await;
                 }
@@ -683,7 +689,7 @@ impl ZoneConnection {
                     params,
                 } => {
                     if let Some(event) = events.last() {
-                        self.resume_event(event.1.id.0, *scene, *resume_id, params.clone())
+                        self.resume_event(event.1.id, *scene, *resume_id, params.clone())
                             .await;
                     } else {
                         tracing::warn!(
@@ -773,7 +779,7 @@ impl ZoneConnection {
     pub async fn reload_scripts(&mut self) {
         {
             let mut lua = self.lua.lock();
-            if let Err(err) = lua.init(self.game_data.clone()) {
+            if let Err(err) = lua.init(self.game_data.clone(), self.database.clone()) {
                 tracing::warn!("Failed to load Init.lua: {:?}", err);
             }
         }

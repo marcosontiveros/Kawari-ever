@@ -12,7 +12,8 @@ use crate::{
 };
 use kawari::{
     common::{
-        ERR_INVENTORY_ADD_FAILED, HandlerId, HandlerType, ObjectTypeId, Position, cylinder_test,
+        ERR_INVENTORY_ADD_FAILED, EstateType, HandlerId, HandlerType, LandData, ObjectTypeId,
+        PlotOwnerType, PlotState, Position, cylinder_test,
     },
     config::get_config,
     ipc::chat::ChatChannelType,
@@ -413,6 +414,39 @@ impl ZoneConnection {
                 .await;
                 // This ACS has to be delayed, otherwise it doesn't take effect.
                 self.hide_spectator_ui = true;
+                true
+            }
+            "!delhouse" => {
+                let owned_housing;
+                {
+                    let mut database = self.database.lock();
+                    owned_housing = database
+                        .find_owned_housing(self.player_data.character.content_id as u64, true);
+                    if !owned_housing.personal.is_empty() {
+                        database.remove_house(
+                            owned_housing.personal.id,
+                            self.player_data.character.content_id as u64,
+                        );
+                    } else {
+                        return true;
+                    }
+                }
+
+                if !owned_housing.personal.is_empty() {
+                    let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateLandData {
+                        estate_type: EstateType::PersonalEstate,
+                        land_data: LandData::default(),
+                    });
+                    self.send_ipc_self(ipc).await;
+
+                    self.actor_control_self(ActorControlCategory::UpdateWardMapIcon {
+                        plot_index: owned_housing.personal.id.unit.apartment_division_plot_index,
+                        plot_state: PlotState::UnownedLand,
+                        owner_type: PlotOwnerType::default(),
+                    })
+                    .await;
+                }
+
                 true
             }
             _ => false,

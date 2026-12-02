@@ -10,14 +10,14 @@ use icarus::Quest::QuestSheet;
 use tokio::sync::mpsc::Sender;
 
 use crate::{
-    StatusEffects,
+    InstanceQuery, StatusEffects,
     lua::LuaTask,
     server::Party,
-    zone_connection::{BaseParameters, TeleportQuery},
+    zone_connection::{BaseParameters, OldLocation, TeleportQuery},
 };
 use kawari::{
     common::{
-        CharacterMode, ContainerType, HandlerId, JumpState, LegacyEquipmentModelId,
+        CharacterMode, ContainerType, HandlerId, HouseId, JumpState, LegacyEquipmentModelId,
         MoveAnimationState, MoveAnimationType, ObjectId, ObjectTypeId, Position, WarpType,
         WeaponModelId,
     },
@@ -129,7 +129,6 @@ pub enum FromServer {
     ActorDespawnsMinion,
     /// The player should lose this effect.
     LoseEffect(u16, u16, ObjectId),
-    // TODO: temporary
     Conditions(Conditions),
     /// To inform the connection of the zone they're loading into.
     ChangeZone(Position, f32, LuaZone, Option<HandlerId>),
@@ -303,19 +302,9 @@ pub enum ToServer {
     /// The connection has recieved a client trigger.
     ClientTrigger(ClientId, ObjectId, ClientTrigger),
     /// The connection loaded into a zone.
-    // TODO: the connection should not be in charge and telling the global server what zone they just loaded in! but this will work for now
     ZoneLoaded(ClientId, ObjectId, SpawnPlayer),
     /// The connection wants to enter a new zone.
-    // TODO: temporary as this is only used for commands (and diving/surfacing due to this being the least intrusive way to do this currently) and those aren't run on global server state yet
-    ChangeZone(
-        ClientId,
-        ObjectId,
-        u16,
-        Option<Position>,
-        Option<f32>,
-        WarpType,
-        u16,
-    ),
+    ChangeZone(ObjectId, u16, Option<Position>, Option<f32>, WarpType, u16),
     /// The player walks through a zone change line or passes through an underwater portal (e.g. in Ruby Sea).
     EnterZoneJump(ObjectId, u32, WarpType, u16),
     /// The connection disconnected.
@@ -339,7 +328,15 @@ pub enum ToServer {
     /// Warp with the specified id.
     Warp(ObjectId, u32),
     /// Ready to spawn the player (this happens during initrequest)
-    ReadySpawnPlayer(ClientId, ObjectId, u16, Position, f32, Option<u8>),
+    ReadySpawnPlayer(
+        ClientId,
+        ObjectId,
+        u16,
+        InstanceQuery,
+        Position,
+        f32,
+        Option<u8>,
+    ),
     /// Ready to send the ZoneIn ACS
     ZoneIn(ClientId, ObjectId),
     /// We need to summon a player's minion, and tell other clients
@@ -396,7 +393,7 @@ pub enum ToServer {
     /// The client is requesting to join the following content.
     JoinContent(ObjectId, u16, DutyFinderSetting),
     /// The c lient is requesting to leave their current content, the connection is in charge of keeping track of the old position.
-    LeaveContent(ClientId, ObjectId, u16, Position, f32),
+    LeaveContent(ClientId, ObjectId, OldLocation),
     /// Update the global server state of the client's conditions.
     UpdateConditions(ObjectId, Conditions),
     /// (Temporary) Signal to the server to kill this actor.
@@ -506,7 +503,7 @@ pub enum ToServer {
     /// Forcefully change the weather for this player's instance.
     ChangeWeather(ObjectId, u8),
     /// Warp to a house.
-    WarpHouse(ObjectId, u32),
+    WarpHouse(ObjectId, HouseId),
 }
 
 #[derive(Clone, Debug)]

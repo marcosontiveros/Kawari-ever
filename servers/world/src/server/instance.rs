@@ -20,6 +20,14 @@ use crate::{
     },
     zone_connection::{BaseParameters, TeleportQuery},
 };
+use diesel::{
+    backend::Backend,
+    deserialize::{self, FromSqlRow},
+    expression::AsExpression,
+    serialize,
+    sql_types::Text,
+    sqlite::Sqlite,
+};
 use kawari::{
     common::{
         CharacterMode, DistanceRange, ENTRANCE_CIRCLE_IDS, FateState, HandlerId, HandlerType,
@@ -32,6 +40,7 @@ use kawari::{
     },
 };
 use parking_lot::Mutex;
+use serde_derive::{Deserialize, Serialize};
 
 #[derive(Default, Debug)]
 pub enum NavmeshGenerationStep {
@@ -47,7 +56,8 @@ pub enum NavmeshGenerationStep {
 /// Query used to identify and create instances.
 ///
 /// These parameters are *in addition* to the territory type ID.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, Deserialize, Serialize, AsExpression, FromSqlRow)]
+#[diesel(sql_type = Text)]
 pub enum InstanceQuery {
     /// Shared between all players.
     #[default]
@@ -65,6 +75,13 @@ pub enum InstanceQuery {
     House { house_id: HouseId },
     /// Instance of a housing ward.
     Ward { ward: u16 },
+}
+
+impl InstanceQuery {
+    /// Whether the player can log out, and come back into this instance.
+    pub fn can_log_out_of(&self) -> bool {
+        !matches!(self, Self::House { .. }) && !matches!(self, Self::InstancedContent { .. })
+    }
 }
 
 impl PartialEq for InstanceQuery {
@@ -98,6 +115,21 @@ impl PartialEq for InstanceQuery {
             (Self::UniqueInstance, Self::UniqueInstance) => false,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
+    }
+}
+
+impl serialize::ToSql<Text, Sqlite> for InstanceQuery {
+    fn to_sql<'b>(&'b self, out: &mut serialize::Output<'b, '_, Sqlite>) -> serialize::Result {
+        out.set_value(serde_json::to_string(&self).unwrap());
+        Ok(serialize::IsNull::No)
+    }
+}
+
+impl deserialize::FromSql<Text, Sqlite> for InstanceQuery {
+    fn from_sql(mut bytes: <Sqlite as Backend>::RawValue<'_>) -> deserialize::Result<Self> {
+        Ok(serde_json::from_str(bytes.read_text())
+            .ok()
+            .unwrap_or_default())
     }
 }
 

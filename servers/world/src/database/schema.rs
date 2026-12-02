@@ -67,6 +67,7 @@ diesel::table! {
         position -> Text,
         rotation -> Double,
         zone_id -> Integer,
+        query -> Text,
         display_flags -> Integer,
         title -> Integer,
         is_online -> Bool,

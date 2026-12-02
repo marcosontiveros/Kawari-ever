@@ -5,10 +5,13 @@ use crate::{
     inventory::{DesiredHousingInventoryPages, EQUIP_RESTRICTED, Storage},
 };
 use kawari::{
-    common::{ContainerType, ItemOperationKind, LegacyEquipmentModelId, ObjectId, WeaponModelId},
+    common::{
+        ContainerType, HandlerId, ItemOperationKind, LegacyEquipmentModelId, LogMessageType,
+        ObjectId, WeaponModelId,
+    },
     ipc::zone::{
-        ActorControlCategory, ContainerInfo, CurrencyInfo, Equip, ItemInfo, ItemOperation,
-        ServerZoneIpcData, ServerZoneIpcSegment,
+        ActorControlCategory, ContainerInfo, CurrencyInfo, Equip, EventLogMessage, ItemInfo,
+        ItemOperation, ServerZoneIpcData, ServerZoneIpcSegment,
     },
 };
 
@@ -226,27 +229,19 @@ impl ZoneConnection {
         self.update_class_info().await;
     }
 
-    pub async fn send_inventory_ack(&mut self, sequence: u32, action_type: u8, unk1: u8) {
-        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck {
-            sequence,
-            action_type,
-            equipped_items_inventory_type: ContainerType::Inventory0, // TODO: wrong!!
-            unk1,
-        });
-        self.send_ipc_self(ipc).await;
-        self.player_data.item_sequence += 1;
-    }
-
     pub async fn send_inventory_transaction_finish(
         &mut self,
         operation_type: ItemOperationKind,
-        unk2: u32,
+        packet_count: u8,
     ) {
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryTransactionFinish {
             sequence: self.player_data.item_sequence,
             sequence_repeat: self.player_data.item_sequence,
             operation_type,
-            unk2,
+            unk1: 0,
+            packet_count,
+            unk2: 0,
+            unk3: 0,
         });
         self.send_ipc_self(ipc).await;
         self.player_data.item_sequence += 1;
@@ -447,5 +442,23 @@ impl ZoneConnection {
                 }
             }
         }
+    }
+
+    pub async fn send_item_obtained_message(
+        &mut self,
+        handler_id: HandlerId,
+        item_id: u32,
+        item_quantity: u32,
+        price_per_item: u32,
+        message_type: LogMessageType,
+    ) {
+        let ipc = EventLogMessage {
+            handler_id,
+            message_type: message_type as u32,
+            params: vec![item_id, item_quantity, item_quantity * price_per_item],
+        }
+        .package()
+        .unwrap();
+        self.send_ipc_self(ipc).await;
     }
 }

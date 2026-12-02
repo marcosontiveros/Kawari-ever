@@ -12,7 +12,6 @@ function onReturn(scene, results, player)
 end
 
 function onYield(scene, id, results, player)
-    -- TODO: where do resume IDs come from?
     if results[1] == 0 then
         local timeout = 60 -- TODO: fetch from lua
         player:resume_event(SCENE_PLAY_GAME, 21, {1, os.time() + timeout, 2000})

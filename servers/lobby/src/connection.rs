@@ -510,7 +510,7 @@ impl LobbyConnection {
                     let ipc_segment =
                         CustomIpcSegment::new(CustomIpcData::RequestCreateCharacter {
                             service_account_id: self.selected_service_account.unwrap(),
-                            name: self.stored_character_creation_name.clone(), // TODO: worth double-checking, but AFAIK we have to store it this way?
+                            name: self.stored_character_creation_name.clone(),
                             chara_make_json: character_action.json.clone(),
                         });
 

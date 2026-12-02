@@ -10,7 +10,7 @@ use mlua::{Function, Lua};
 use parking_lot::Mutex;
 
 use crate::{
-    Event, EventHandler, GameData, ZoneConnection,
+    Event, EventHandler, GameData, WorldDatabase, ZoneConnection,
     lua::{KawariLua, LuaPlayer},
 };
 
@@ -27,6 +27,8 @@ impl LuaEventHandler {
         base_id: Option<u32>,
         path: &str,
         game_data: Arc<Mutex<GameData>>,
+        args2: Option<u32>,
+        database: Arc<Mutex<WorldDatabase>>,
     ) -> Option<Self> {
         let mut lua = KawariLua::new();
 
@@ -59,7 +61,11 @@ impl LuaEventHandler {
         if let Some(base_id) = base_id {
             lua.0.globals().set("BASE_ID", base_id).unwrap();
         }
+        if let Some(args2) = args2 {
+            lua.0.globals().set("ARGS2", args2).unwrap();
+        }
         lua.0.globals().set("GAME_DATA", game_data).unwrap();
+        lua.0.globals().set("DATABASE", database).unwrap();
 
         Some(Self { file_name, lua })
     }
@@ -137,7 +143,13 @@ impl EventHandler for LuaEventHandler {
         }
     }
 
-    async fn on_talk(&self, _event: &Event, target_id: ObjectTypeId, player: &mut LuaPlayer) {
+    async fn on_talk(
+        &self,
+        _event: &Event,
+        target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
         let mut run_script = || {
             self.lua.0.scope(|scope| {
                 let player = scope.create_userdata_ref_mut(player)?;

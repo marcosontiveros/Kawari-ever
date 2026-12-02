@@ -7,8 +7,9 @@ use kawari::{
     ipc::zone::ServerZoneIpcSegment,
     packet::PacketSegment,
 };
+use physis::layer::WardDivision;
 
-use crate::InstanceQuery;
+use crate::{InstanceQuery, MapRange};
 
 use super::QueueSegments;
 
@@ -23,12 +24,23 @@ pub struct LuaZone {
     pub region_name: String,
     pub place_name: String,
     pub intended_use: TerritoryIntendedUse,
-    pub map_id: u16,
     pub queued_segments: Vec<PacketSegment<ServerZoneIpcSegment>>,
-    // NOTE: These are here to be accessed in Lua via the injected BASE_ID
+    /// Used to pass BASE_ID to Lua.
     pub cached_npc_base_ids: HashMap<ObjectId, u32>,
-    pub cached_eobj_base_ids: HashMap<u32, u32>,
     pub cached_pop_ranges: HashMap<u32, (Position, f32)>,
+    pub housing_subdivision_map_range: Option<MapRange>,
+}
+
+impl LuaZone {
+    pub fn get_ward_division(&self, position: Position) -> WardDivision {
+        if let Some(map_range) = &self.housing_subdivision_map_range
+            && map_range.contains(position.0)
+        {
+            WardDivision::SubDivision
+        } else {
+            WardDivision::MainDivision
+        }
+    }
 }
 
 impl UserData for LuaZone {

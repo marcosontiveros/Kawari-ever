@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use kawari::{
     common::{
-        ContainerType, ERR_INVENTORY_ADD_FAILED, HandlerId, INVENTORY_ACTION_ACK_SHOP,
-        ItemOperationKind, LogMessageType, ObjectTypeId,
+        ContainerType, ERR_INVENTORY_ADD_FAILED, HandlerId, ItemOperationKind, LogMessageType,
+        ObjectTypeId,
     },
     ipc::zone::{
-        EventLogMessage, ItemInfo, ItemOperation, SceneFlags, ServerZoneIpcData,
-        ServerZoneIpcSegment,
+        Condition, EventLogMessage, InventoryActionAck, InventoryActionAckAction, ItemInfo,
+        ItemOperation, SceneFlags, ServerZoneIpcData, ServerZoneIpcSegment,
     },
 };
 
@@ -101,12 +101,10 @@ impl ShopEventHandler {
                 item_id: CurrencyKind::Gil as u32,
                 ..Default::default()
             })),
-            ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck {
-                sequence: u32::MAX,
-                action_type: INVENTORY_ACTION_ACK_SHOP,
-                unk1: 0,
-                equipped_items_inventory_type: ContainerType::Inventory0, // TODO: wrong!!!
-            }),
+            ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck(InventoryActionAck {
+                action: InventoryActionAckAction::Discard,
+                ..Default::default()
+            })),
             ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateInventorySlot(
                 item_dst_info.clone(),
             )),
@@ -174,20 +172,24 @@ impl ShopEventHandler {
                         )
                         .await;
 
-                        connection
-                            .send_inventory_ack(u32::MAX, INVENTORY_ACTION_ACK_SHOP, 0)
-                            .await;
+                        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck(
+                            InventoryActionAck {
+                                action: InventoryActionAckAction::Discard,
+                                ..Default::default()
+                            },
+                        ));
+                        connection.send_ipc_self(ipc).await;
 
                         Self::send_gilshop_item_update(connection, add_result).await;
-                        Self::send_gilshop_ack(
-                            connection,
-                            event.id.0,
-                            item_info.id,
-                            item_quantity as u32,
-                            item_info.price_mid,
-                            LogMessageType::ItemBought,
-                        )
-                        .await;
+                        connection
+                            .send_item_obtained_message(
+                                event.id,
+                                item_info.id,
+                                item_quantity as u32,
+                                item_info.price_mid,
+                                LogMessageType::ItemBought,
+                            )
+                            .await;
 
                         // See GenericShopkeeper.lua for information about this scene, the flags, and the params.
                         connection
@@ -307,18 +309,18 @@ impl ShopEventHandler {
                 connection.send_ipc_self(ipc).await;
 
                 connection
-                    .send_inventory_transaction_finish(ItemOperationKind::UnkTrading2, 0x300)
+                    .send_inventory_transaction_finish(ItemOperationKind::UnkShop, 2)
                     .await;
 
-                Self::send_gilshop_ack(
-                    connection,
-                    event.id.0,
-                    item_info.id,
-                    quantity as u32,
-                    item_info.price_low,
-                    LogMessageType::ItemSold,
-                )
-                .await;
+                connection
+                    .send_item_obtained_message(
+                        event.id,
+                        item_info.id,
+                        quantity as u32,
+                        item_info.price_low,
+                        LogMessageType::ItemSold,
+                    )
+                    .await;
 
                 let mut params = connection
                     .player_data
@@ -339,25 +341,6 @@ impl ShopEventHandler {
         }
     }
 
-    // TODO: When we add support for ItemObtainedLogMessage, rename this and update this
-    async fn send_gilshop_ack(
-        connection: &mut ZoneConnection,
-        event_id: u32,
-        item_id: u32,
-        item_quantity: u32,
-        price_per_item: u32,
-        message_type: LogMessageType,
-    ) {
-        let ipc = EventLogMessage {
-            handler_id: HandlerId(event_id),
-            message_type: message_type as u32,
-            params: vec![item_id, item_quantity, item_quantity * price_per_item],
-        }
-        .package()
-        .unwrap();
-        connection.send_ipc_self(ipc).await;
-    }
-
     pub async fn send_gilshop_item_update(connection: &mut ZoneConnection, item_info: ItemInfo) {
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateInventorySlot(ItemInfo {
             sequence: connection.player_data.shop_sequence,
@@ -370,7 +353,13 @@ impl ShopEventHandler {
 
 #[async_trait]
 impl EventHandler for ShopEventHandler {
-    async fn on_talk(&self, _event: &Event, _target_id: ObjectTypeId, player: &mut LuaPlayer) {
+    async fn on_talk(
+        &self,
+        _event: &Event,
+        _target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
         player.play_scene(Self::SCENE_GREETING, SceneFlags::HIDE_HOTBAR, Vec::new());
     }
 
@@ -433,5 +422,13 @@ impl EventHandler for ShopEventHandler {
         } else {
             player.finish_event(Vec::default());
         }
+    }
+
+    fn condition(&self) -> Condition {
+        Condition::OccupiedInEvent
+    }
+
+    fn disable_event_pos_rollback(&self) -> bool {
+        true
     }
 }

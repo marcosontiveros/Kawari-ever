@@ -10,7 +10,7 @@ use std::{
 use tokio::sync::mpsc::Receiver;
 
 use crate::{
-    GameData, Navmesh,
+    GameData, Navmesh, WorldDatabase,
     lua::KawariLua,
     server::{
         action::{execute_action, handle_action_messages},
@@ -76,6 +76,7 @@ mod spawn_allocator;
 mod task;
 mod watchdog;
 mod zone;
+pub use zone::MapRange;
 
 #[derive(Default, Debug, Clone)]
 struct ClientState {
@@ -115,6 +116,7 @@ impl WorldServer {
         {
             self.instances
                 .push(Instance::new(zone_id, query, game_data, lua));
+            return self.instances.last_mut().unwrap();
         }
 
         self.instances
@@ -820,6 +822,7 @@ pub async fn server_main_loop(
     game_data: GameData,
     parties: HashMap<u64, Party>,
     linkshells: HashMap<u64, Vec<ObjectId>>,
+    database: Arc<Mutex<WorldDatabase>>,
     mut recv: Receiver<ToServer>,
 ) -> Result<(), std::io::Error> {
     let data = Arc::new(Mutex::new(WorldServer::default()));
@@ -834,7 +837,7 @@ pub async fn server_main_loop(
     // Run Init.lua and set up other Lua state
     {
         let mut lua = lua.lock();
-        if let Err(err) = lua.init(game_data.clone()) {
+        if let Err(err) = lua.init(game_data.clone(), database.clone()) {
             tracing::warn!("Failed to load Init.lua: {:?}", err);
         }
     }
@@ -1203,8 +1206,9 @@ pub async fn server_main_loop(
                     from_id,
                     from_actor_id,
                     zone_id,
-                    mut position,
-                    mut rotation,
+                    query,
+                    position,
+                    rotation,
                     city_state_opening,
                 ) => {
                     tracing::info!("Player {from_id:?} is spawning into zone {zone_id}....");
@@ -1214,15 +1218,7 @@ pub async fn server_main_loop(
                     let mut game_data = game_data.lock();
                     let lua = lua.lock();
 
-                    let instance = data.ensure_exists(
-                        &mut network,
-                        &mut game_data,
-                        &lua,
-                        from_actor_id,
-                        zone_id,
-                        &mut position,
-                        &mut rotation,
-                    );
+                    let instance = data.ensure_exists_query(&mut game_data, &lua, zone_id, query);
                     instance.insert_empty_actor(from_actor_id);
 
                     let exit_position;
@@ -2327,13 +2323,7 @@ pub async fn server_main_loop(
                         tracing::warn!("Failed to find zone id for content?!");
                     }
                 }
-                ToServer::LeaveContent(
-                    from_client_id,
-                    from_actor_id,
-                    old_zone_id,
-                    mut old_position,
-                    mut old_rotation,
-                ) => {
+                ToServer::LeaveContent(from_client_id, from_actor_id, mut old_location) => {
                     let mut data = data.lock();
                     let mut network = network.lock();
 
@@ -2350,17 +2340,17 @@ pub async fn server_main_loop(
                             &mut game_data,
                             &lua,
                             from_actor_id,
-                            old_zone_id,
-                            &mut old_position,
-                            &mut old_rotation,
+                            old_location.zone_id,
+                            &mut old_location.position,
+                            &mut old_location.rotation,
                         );
                     }
 
                     instance.insert_empty_actor(from_actor_id);
 
                     let msg = FromServer::ChangeZone(
-                        old_position,
-                        old_rotation,
+                        old_location.position,
+                        old_location.rotation,
                         instance
                             .zone
                             .to_lua_zone(instance.weather_id, instance.query),
@@ -2461,7 +2451,7 @@ pub async fn server_main_loop(
                 }
                 ToServer::ReloadScripts => {
                     let mut lua = lua.lock();
-                    if let Err(err) = lua.init(game_data.clone()) {
+                    if let Err(err) = lua.init(game_data.clone(), database.clone()) {
                         tracing::warn!("Failed to load Init.lua: {:?}", err);
                     }
                 }

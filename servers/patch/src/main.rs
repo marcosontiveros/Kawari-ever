@@ -42,7 +42,6 @@ async fn verify_session(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
 
-    // TODO: these are all very useful and should be documented somewhere
     let mut headers = HeaderMap::new();
     headers.insert(
         "Content-Location",
@@ -227,7 +226,6 @@ async fn verify_boot(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
 
-    // TODO: these are all very useful and should be documented somewhere
     let mut headers = HeaderMap::new();
     headers.insert(
         "Content-Location",

@@ -11,11 +11,11 @@ use crate::{
     zone_connection::{BaseParameters, PersistentQuest},
 };
 use kawari::{
-    common::Position,
+    common::{HouseId, Position},
     ipc::zone::{
-        ActorControlCategory, ActorControlSelf, ActorSetPos, EventType, GrandCompany, OnlineStatus,
-        SceneFlags, ServerNoticeFlags, ServerNoticeMessage, ServerZoneIpcData,
-        ServerZoneIpcSegment, WalkInEvent,
+        ActorControlCategory, ActorControlSelf, ActorSetPos, EventLogMessage, EventType,
+        GrandCompany, OnlineStatus, SceneFlags, ServerNoticeFlags, ServerNoticeMessage,
+        ServerZoneIpcData, ServerZoneIpcSegment, WalkInEvent,
     },
     packet::PacketSegment,
 };
@@ -488,6 +488,14 @@ impl LuaPlayer {
             .push(LuaTask::QuestVariables { id, variables });
     }
 
+    fn send_quest_notice(&mut self, id: u32, notice_id: u8, args: Vec<u32>) {
+        self.queued_tasks.push(LuaTask::QuestNotice {
+            id,
+            notice_id,
+            args,
+        });
+    }
+
     fn cancel_quest(&mut self, id: u32) {
         self.queued_tasks.push(LuaTask::CancelQuest { id });
     }
@@ -650,11 +658,11 @@ impl LuaPlayer {
             )));
     }
 
-    fn change_territory_house(&mut self, house_id: u32) {
+    fn change_territory_house(&mut self, _house_id: u32) {
         self.queued_tasks
             .push(LuaTask::ToServer(ToServer::WarpHouse(
                 self.player_data.character.actor_id,
-                house_id,
+                HouseId::default(), // TODO: pass HouseId from Lua when that's actually implemented :)
             )));
     }
 
@@ -667,6 +675,16 @@ impl LuaPlayer {
                 },
             }));
 
+        create_ipc_self(self, ipc, self.player_data.character.actor_id);
+    }
+
+    fn send_eventlogmessage(&mut self, message_type: u32) {
+        let ipc = EventLogMessage {
+            message_type,
+            ..Default::default()
+        }
+        .package()
+        .unwrap();
         create_ipc_self(self, ipc, self.player_data.character.actor_id);
     }
 }
@@ -1035,6 +1053,13 @@ impl UserData for LuaPlayer {
                 Ok(())
             },
         );
+        methods.add_method_mut(
+            "send_quest_notice",
+            |_, this, (quest_id, notice_id, args): (u32, u8, Vec<u32>)| {
+                this.send_quest_notice(quest_id, notice_id, args);
+                Ok(())
+            },
+        );
         methods.add_method_mut("cancel_quest", |_, this, quest_id: u32| {
             this.cancel_quest(quest_id);
             Ok(())
@@ -1149,6 +1174,10 @@ impl UserData for LuaPlayer {
             this.show_screenimage(id);
             Ok(())
         });
+        methods.add_method_mut("send_eventlogmessage", |_, this, message_type: u32| {
+            this.send_eventlogmessage(message_type);
+            Ok(())
+        });
     }
 
     fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
@@ -1176,5 +1205,8 @@ impl UserData for LuaPlayer {
             Ok(this.player_data.customize.chara_make.clone())
         });
         fields.add_field_method_get("level", |_, this| Ok(this.current_level));
+        fields.add_field_method_get("content_id", |_, this| {
+            Ok(this.player_data.character.content_id)
+        });
     }
 }

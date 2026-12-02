@@ -23,3 +23,8 @@ function onReturn(scene, results, player)
     -- because prehandler only listens to onTalk, but that's obviously never called during nesting
     player:start_talk_event()
 end
+
+function onNestedEventFinished(handler, results, player)
+    player:finish_event()
+end
+

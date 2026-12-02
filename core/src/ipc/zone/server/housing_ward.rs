@@ -4,6 +4,7 @@ use crate::{
 };
 use binrw::binrw;
 use bitflags::bitflags;
+use physis::layer::WardDivision;
 
 #[binrw]
 #[derive(Clone, Debug, Default)]
@@ -73,16 +74,6 @@ pub enum ApartmentBuildingState {
     IsFull = 1,
     /// The apartment building has the player's apartment.
     IsOwn = 2,
-}
-
-/// Which division the markers are updating.
-#[binrw]
-#[brw(repr = u8)]
-#[derive(Clone, Copy, Debug, Default)]
-pub enum WardDivision {
-    #[default]
-    MainDivision = 1,
-    SubDivision = 2,
 }
 
 #[binrw]

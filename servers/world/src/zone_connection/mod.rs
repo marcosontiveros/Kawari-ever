@@ -9,7 +9,7 @@ use serde_derive::{Deserialize, Serialize};
 use tokio::net::TcpStream;
 
 use crate::{
-    Content, GameData, Recipe, Unlock,
+    Content, GameData, InstanceQuery, Recipe, Unlock,
     database::{
         AetherCurrent, Aetheryte, Buddy, Character, ClassJob, Companion, Customize, Friends,
         GrandCompany, Mentor, Quest, SearchInfo, Volatile,
@@ -17,13 +17,13 @@ use crate::{
     lua::{KawariLua, LuaTask},
 };
 use kawari::{
-    common::{HandlerId, ObjectId, Position, timestamp_secs},
+    common::{HandlerId, LogMessageType, ObjectId, Position, timestamp_secs},
     config::WorldConfig,
     ipc::zone::{
         ApartmentList, ApartmentListEntry, CWLSMemberListEntry, ClientTriggerCommand,
         ClientZoneIpcSegment, Condition, Conditions, DutyFinderSetting, DyeInformation,
-        GrandCompany as IpcGrandCompany, LetterPreview, PlayerEntry, ServerZoneIpcData,
-        ServerZoneIpcSegment,
+        EventLogMessage, GrandCompany as IpcGrandCompany, LetterPreview, PlayerEntry,
+        ServerZoneIpcData, ServerZoneIpcSegment,
     },
     opcodes::ServerZoneIpcType,
     packet::{
@@ -43,6 +43,7 @@ mod chat;
 mod effect;
 mod event;
 mod friends;
+mod housing;
 mod item;
 mod linkshell;
 mod lua;
@@ -112,12 +113,12 @@ pub struct PlayerData {
     pub customize: Customize,
 }
 
-/// Various obsfucation-related bits like the seeds and keys for this connection.
-#[derive(Debug, Default, Clone)]
-pub struct ObsfucationData {
-    pub seed1: u8,
-    pub seed2: u8,
-    pub seed3: u32,
+#[derive(Clone, Copy, Debug)]
+pub struct OldLocation {
+    pub zone_id: u16,
+    pub query: InstanceQuery,
+    pub position: Position,
+    pub rotation: f32,
 }
 
 /// Represents a single connection between an instance of the client and the zone portion of the world server.
@@ -138,7 +139,6 @@ pub struct ZoneConnection {
     pub active_minion: u32,
     /// The player's party id number, used for networking party-related events
     pub party_id: u64,
-    pub is_party_leader: bool,
     /// The player's status when connecting/reconnecting. If true, they need to rejoin their party.
     pub rejoining_party: bool,
     /// The player's currently active quests.
@@ -150,8 +150,6 @@ pub struct ZoneConnection {
     /// Whether the player was gracefully logged out
     pub gracefully_logged_out: bool,
 
-    pub obsfucation_data: ObsfucationData,
-
     // TODO: support more than one content in the queue
     pub queued_content: Option<u16>,
     pub duty_settings: Option<DutyFinderSetting>,
@@ -161,10 +159,8 @@ pub struct ZoneConnection {
     /// List of queued tasks from the server.
     pub queued_tasks: Vec<LuaTask>,
 
-    /// Information from before we entered the content.
-    pub old_zone_id: u16,
-    pub old_position: Position,
-    pub old_rotation: f32,
+    /// Information from before we entered an area that can't be logged out of.
+    pub old_location: Option<OldLocation>,
 
     /// Information about the current content.
     pub recipe: Option<Recipe>,
@@ -203,8 +199,10 @@ pub struct ZoneConnection {
     pub fate_motivation_npcs: HashMap<ObjectId, u16>,
     /// Used only for the local player's PlayerSpawn.
     pub content_handler_id: Option<HandlerId>,
-    /// Whether the player is teleporting to an aetheryte in a housing subdivision.
-    pub entering_subdivision: bool,
+    /// Used to pass BASE_ID to Lua.
+    pub cached_eobj_base_ids: HashMap<u32, u32>,
+    /// Used to access args2 in Lua.
+    pub cached_eobj_args2: HashMap<ObjectId, u32>,
 }
 
 impl ZoneConnection {
@@ -280,10 +278,13 @@ impl ZoneConnection {
         self.player_data.volatile.is_online = false;
 
         // If we were last in an instance, tell the server we're outside of it so we don't get stuck/crash.
-        if self.conditions.has_condition(Condition::BoundByDuty) {
-            self.player_data.volatile.zone_id = self.old_zone_id as i32;
-            self.player_data.volatile.position = self.old_position;
-            self.player_data.volatile.rotation = self.old_rotation as f64;
+        if !self.player_data.volatile.query.can_log_out_of()
+            && let Some(old_location) = self.old_location.take()
+        {
+            self.player_data.volatile.zone_id = old_location.zone_id as i32;
+            self.player_data.volatile.query = old_location.query;
+            self.player_data.volatile.position = old_location.position;
+            self.player_data.volatile.rotation = old_location.rotation as f64;
         }
 
         // Update playtime
@@ -514,5 +515,21 @@ impl ZoneConnection {
         let mut game_data = self.game_data.lock();
         // The teleport can only be offered if it's a town aetheryte (not shard) and the player is actually teleporting, not using the aethernet.
         self.party_id != 0 && game_data.is_aetheryte(aetheryte_id)
+    }
+
+    pub async fn send_eventlogmessage(
+        &mut self,
+        handler_id: Option<HandlerId>,
+        message_type: LogMessageType,
+        params: Option<Vec<u32>>,
+    ) {
+        let ipc = EventLogMessage {
+            handler_id: handler_id.unwrap_or_default(),
+            message_type: message_type as u32,
+            params: params.unwrap_or_default(),
+        }
+        .package()
+        .unwrap();
+        self.send_ipc_self(ipc).await;
     }
 }

@@ -1,11 +1,11 @@
 -- Your SQL goes here
-CREATE TABLE `aetheryte`(
-	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`unlocked` TEXT NOT NULL,
-	`homepoint` INTEGER NOT NULL,
-	`favorite_aetherytes` TEXT NOT NULL,
-	`free_aetheryte` INTEGER NOT NULL,
-	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+CREATE TABLE `friends`(
+	`id` BIGINT NOT NULL PRIMARY KEY,
+	`content_id` BIGINT NOT NULL,
+	`friend_content_id` BIGINT NOT NULL,
+	`group_icon` INTEGER NOT NULL,
+	`invite_time` BIGINT NOT NULL,
+	`is_pending` INTEGER NOT NULL
 );
 
 CREATE TABLE `mail`(
@@ -19,13 +19,10 @@ CREATE TABLE `mail`(
 	`attached_items` TEXT NOT NULL
 );
 
-CREATE TABLE `mentor`(
+CREATE TABLE `aether_current`(
 	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`version` INTEGER NOT NULL,
-	`is_battle` INTEGER NOT NULL,
-	`is_trade` INTEGER NOT NULL,
-	`is_novice` INTEGER NOT NULL,
-	`is_returner` INTEGER NOT NULL,
+	`comp_flg_set` TEXT NOT NULL,
+	`unlocked` TEXT NOT NULL,
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
@@ -40,28 +37,56 @@ CREATE TABLE `buddy`(
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
-CREATE TABLE `house_interior`(
-	`house_id` BIGINT NOT NULL PRIMARY KEY,
-	`orchestrion_song` INTEGER NOT NULL,
-	`details` TEXT NOT NULL,
-	`inventory` TEXT NOT NULL,
-	`storeroom` TEXT NOT NULL,
-	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
+CREATE TABLE `volatile`(
+	`content_id` BIGINT NOT NULL PRIMARY KEY,
+	`position` TEXT NOT NULL,
+	`rotation` DOUBLE NOT NULL,
+	`zone_id` INTEGER NOT NULL,
+	`query` TEXT NOT NULL,
+	`display_flags` INTEGER NOT NULL,
+	`title` INTEGER NOT NULL,
+	`is_online` BOOL NOT NULL,
+	`client_language` INTEGER NOT NULL,
+	`mode` INTEGER NOT NULL,
+	`mode_arg` INTEGER NOT NULL,
+	`current_mount` INTEGER NOT NULL,
+	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
-CREATE TABLE `linkshell_members`(
+CREATE TABLE `companion`(
+	`content_id` BIGINT NOT NULL PRIMARY KEY,
+	`unlocked_equip` TEXT NOT NULL,
+	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+);
+
+CREATE TABLE `inventory`(
+	`content_id` BIGINT NOT NULL PRIMARY KEY,
+	`contents` TEXT NOT NULL,
+	`equipped_glasses_ids` TEXT NOT NULL,
+	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+);
+
+CREATE TABLE `party`(
 	`id` BIGINT NOT NULL PRIMARY KEY,
-	`content_id` BIGINT NOT NULL,
-	`linkshell_id` BIGINT NOT NULL,
-	`invite_time` BIGINT NOT NULL,
-	`rank` INTEGER NOT NULL
+	`leader_content_id` BIGINT NOT NULL,
+	`members` TEXT NOT NULL
 );
 
-CREATE TABLE `house_ban_list`(
-	`house_id` BIGINT NOT NULL PRIMARY KEY,
-	`account_id` BIGINT NOT NULL,
-	`banned_until` BIGINT NOT NULL,
-	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
+CREATE TABLE `linkshells`(
+	`id` BIGINT NOT NULL PRIMARY KEY,
+	`name` TEXT NOT NULL,
+	`creation_time` BIGINT NOT NULL,
+	`is_crossworld` BOOL NOT NULL
+);
+
+CREATE TABLE `mentor`(
+	`content_id` BIGINT NOT NULL PRIMARY KEY,
+	`version` INTEGER NOT NULL,
+	`is_battle` INTEGER NOT NULL,
+	`is_trade` INTEGER NOT NULL,
+	`is_novice` INTEGER NOT NULL,
+	`is_returner` INTEGER NOT NULL,
+	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
 CREATE TABLE `classjob`(
@@ -74,39 +99,23 @@ CREATE TABLE `classjob`(
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
-CREATE TABLE `linkshells`(
+CREATE TABLE `linkshell_members`(
 	`id` BIGINT NOT NULL PRIMARY KEY,
-	`name` TEXT NOT NULL,
-	`creation_time` BIGINT NOT NULL,
-	`is_crossworld` BOOL NOT NULL
+	`content_id` BIGINT NOT NULL,
+	`linkshell_id` BIGINT NOT NULL,
+	`invite_time` BIGINT NOT NULL,
+	`rank` INTEGER NOT NULL
 );
 
-CREATE TABLE `grand_company`(
-	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`active_company` INTEGER NOT NULL,
-	`company_ranks` TEXT NOT NULL,
-	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
-);
-
-CREATE TABLE `party`(
-	`id` BIGINT NOT NULL PRIMARY KEY,
-	`leader_content_id` BIGINT NOT NULL,
-	`members` TEXT NOT NULL
-);
-
-CREATE TABLE `customize`(
-	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`chara_make` TEXT NOT NULL,
-	`city_state` INTEGER NOT NULL,
-	`remake_mode` INTEGER NOT NULL,
-	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
-);
-
-CREATE TABLE `aether_current`(
-	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`comp_flg_set` TEXT NOT NULL,
-	`unlocked` TEXT NOT NULL,
-	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+CREATE TABLE `house`(
+	`house_id` BIGINT NOT NULL PRIMARY KEY,
+	`owner_id` BIGINT NOT NULL,
+	`is_free_company` BOOL NOT NULL,
+	`is_locked` BOOL NOT NULL,
+	`house_type` INTEGER NOT NULL,
+	`house_name` TEXT NOT NULL,
+	`house_greeting` TEXT NOT NULL,
+	`appeal_tags` TEXT NOT NULL
 );
 
 CREATE TABLE `house_exterior`(
@@ -117,20 +126,35 @@ CREATE TABLE `house_exterior`(
 	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
 );
 
-CREATE TABLE `character`(
+CREATE TABLE `grand_company`(
 	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`service_account_id` BIGINT NOT NULL,
-	`actor_id` BIGINT NOT NULL,
-	`gm_rank` INTEGER NOT NULL,
-	`name` TEXT NOT NULL,
-	`time_played_minutes` BIGINT NOT NULL,
-	`warrior_of_light` INTEGER NOT NULL
+	`active_company` INTEGER NOT NULL,
+	`company_ranks` TEXT NOT NULL,
+	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
-CREATE TABLE `companion`(
+CREATE TABLE `customize`(
 	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`unlocked_equip` TEXT NOT NULL,
+	`chara_make` TEXT NOT NULL,
+	`city_state` INTEGER NOT NULL,
+	`remake_mode` INTEGER NOT NULL,
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+);
+
+CREATE TABLE `house_interior`(
+	`house_id` BIGINT NOT NULL PRIMARY KEY,
+	`orchestrion_song` INTEGER NOT NULL,
+	`details` TEXT NOT NULL,
+	`inventory` TEXT NOT NULL,
+	`storeroom` TEXT NOT NULL,
+	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
+);
+
+CREATE TABLE `house_ban_list`(
+	`house_id` BIGINT NOT NULL PRIMARY KEY,
+	`account_id` BIGINT NOT NULL,
+	`banned_until` BIGINT NOT NULL,
+	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
 );
 
 CREATE TABLE `quest`(
@@ -145,11 +169,21 @@ CREATE TABLE `quest`(
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 
-CREATE TABLE `inventory`(
+CREATE TABLE `house_shared_tenants`(
+	`house_id` BIGINT NOT NULL PRIMARY KEY,
+	`account_id` BIGINT NOT NULL,
+	`permissions` BIGINT NOT NULL,
+	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
+);
+
+CREATE TABLE `character`(
 	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`contents` TEXT NOT NULL,
-	`equipped_glasses_ids` TEXT NOT NULL,
-	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+	`service_account_id` BIGINT NOT NULL,
+	`actor_id` BIGINT NOT NULL,
+	`gm_rank` INTEGER NOT NULL,
+	`name` TEXT NOT NULL,
+	`time_played_minutes` BIGINT NOT NULL,
+	`warrior_of_light` INTEGER NOT NULL
 );
 
 CREATE TABLE `search_info`(
@@ -158,48 +192,6 @@ CREATE TABLE `search_info`(
 	`comment` TEXT NOT NULL,
 	`selected_languages` INTEGER NOT NULL,
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
-);
-
-CREATE TABLE `house`(
-	`house_id` BIGINT NOT NULL PRIMARY KEY,
-	`owner_id` BIGINT NOT NULL,
-	`is_free_company` BOOL NOT NULL,
-	`is_locked` BOOL NOT NULL,
-	`house_type` INTEGER NOT NULL,
-	`house_name` TEXT NOT NULL,
-	`house_greeting` TEXT NOT NULL,
-	`appeal_tags` TEXT NOT NULL
-);
-
-CREATE TABLE `house_shared_tenants`(
-	`house_id` BIGINT NOT NULL PRIMARY KEY,
-	`account_id` BIGINT NOT NULL,
-	`permissions` BIGINT NOT NULL,
-	FOREIGN KEY (`house_id`) REFERENCES `house`(`house_id`)
-);
-
-CREATE TABLE `volatile`(
-	`content_id` BIGINT NOT NULL PRIMARY KEY,
-	`position` TEXT NOT NULL,
-	`rotation` DOUBLE NOT NULL,
-	`zone_id` INTEGER NOT NULL,
-	`display_flags` INTEGER NOT NULL,
-	`title` INTEGER NOT NULL,
-	`is_online` BOOL NOT NULL,
-	`client_language` INTEGER NOT NULL,
-	`mode` INTEGER NOT NULL,
-	`mode_arg` INTEGER NOT NULL,
-	`current_mount` INTEGER NOT NULL,
-	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
-);
-
-CREATE TABLE `friends`(
-	`id` BIGINT NOT NULL PRIMARY KEY,
-	`content_id` BIGINT NOT NULL,
-	`friend_content_id` BIGINT NOT NULL,
-	`group_icon` INTEGER NOT NULL,
-	`invite_time` BIGINT NOT NULL,
-	`is_pending` INTEGER NOT NULL
 );
 
 CREATE TABLE `unlock`(
@@ -239,6 +231,15 @@ CREATE TABLE `content`(
 	`cleared_masked_carnivale` TEXT NOT NULL,
 	`unlocked_misc_content` TEXT NOT NULL,
 	`cleared_misc_content` TEXT NOT NULL,
+	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
+);
+
+CREATE TABLE `aetheryte`(
+	`content_id` BIGINT NOT NULL PRIMARY KEY,
+	`unlocked` TEXT NOT NULL,
+	`homepoint` INTEGER NOT NULL,
+	`favorite_aetherytes` TEXT NOT NULL,
+	`free_aetheryte` INTEGER NOT NULL,
 	FOREIGN KEY (`content_id`) REFERENCES `character`(`content_id`)
 );
 

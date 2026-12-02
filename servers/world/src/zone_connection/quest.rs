@@ -298,6 +298,22 @@ impl ZoneConnection {
         self.save_progress();
     }
 
+    /// Shows a quest progress message on screen, such as "Wharf Rat 1/3".
+    /// `id` is the quest's full (unadjusted) id, and `args` holds up to two values (for kills: current and total).
+    pub async fn send_quest_notice(&mut self, id: u32, notice_id: u8, args: &[u32]) {
+        let mut values = [0u32; 2];
+        for (value, new_value) in values.iter_mut().zip(args) {
+            *value = *new_value;
+        }
+        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::QuestNotice {
+            handler_id: id,
+            notice_id,
+            num_args: args.len().min(2) as u8,
+            args: values,
+        });
+        self.send_ipc_self(ipc).await;
+    }
+
     /// Called when this player killed an enemy, so active quests can update their objectives.
     pub async fn on_enemy_killed(
         &mut self,
@@ -350,7 +366,15 @@ impl ZoneConnection {
             }
 
             let Some(handler) =
-                dispatch_event(handler_id, None, self.game_data.clone(), self, actor_id)
+                dispatch_event(
+                    handler_id,
+                    None,
+                    self.game_data.clone(),
+                    self,
+                    actor_id,
+                    None,
+                    self.database.clone(),
+                )
             else {
                 continue;
             };

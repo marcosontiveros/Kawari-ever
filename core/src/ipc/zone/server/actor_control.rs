@@ -4,8 +4,8 @@ use strum_macros::IntoStaticStr;
 use crate::{
     common::{
         CharacterMode, DirectorEvent, EquipDisplayFlag, EventState, FateState, HandlerId, ObjectId,
-        ObjectTypeId, SharedGroupTimelineState, read_bool_from, read_packed_float, write_bool_as,
-        write_packed_float,
+        ObjectTypeId, PlotOwnerType, PlotState, SharedGroupTimelineState, read_bool_from,
+        read_packed_float, write_bool_as, write_packed_float,
     },
     ipc::zone::{online_status::OnlineStatus, server::ContainerType},
 };
@@ -869,6 +869,15 @@ pub enum ActorControlCategory {
         unlocked: bool,
     },
 
+    /// The server updates a map icon for the current ward. Seen when plot-related events occur (buying plot).
+    // TODO: Look through more captures of this, it likely also happens for locking/unlocking, demolishing, relinquishing, etc. It may also do more than just update some map icons.
+    #[brw(magic = 1006u32)]
+    UpdateWardMapIcon {
+        plot_index: u8,
+        plot_state: PlotState,
+        owner_type: PlotOwnerType,
+    },
+
     /// The server acknowledges the client's request to remove an item from the world and put it back into their inventory. Doesn't seem to have any values, but we should keep unknowns for now, just in case...
     #[brw(magic = 1009u32)]
     FurnitureRemovedToInventoryAck {
@@ -876,6 +885,18 @@ pub enum ActorControlCategory {
         unk2: u32,
         unk3: u32,
         unk4: u32,
+    },
+
+    /// Unknown, seen at least when purchasing (not relocating to) a plot.
+    // TODO: What is this for? Sending it seeems to have no visible effect. This definition likely needs much more research.
+    #[brw(magic = 1010u32)]
+    UnkHousingRelated1 {
+        ward_zone_id: u16,
+        world_id: u16,
+        plot_index: u16,
+        ward_index: u16,
+        unk1: u32, // TODO: 1 seems to indicate private housing?
+        unk2: u32,
     },
 
     /// The server acknowledges the client's request to place an item. Doesn't seem to have any values, but we should keep unknowns for now, just in case...

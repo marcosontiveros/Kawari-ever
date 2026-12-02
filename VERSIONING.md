@@ -26,6 +26,7 @@ Ejemplos: `avance/v0.2.0`, `avance/v0.2.1`, `avance/v1.0.0`.
 - Mientras el fork esté en desarrollo se usa `0.x.y`.
 - `v1.0.0` se reserva para cuando haya una base estable.
 - La rama `avance-local/v2026.11.30` se considera **`v0.1.0`**, el punto de partida.
+- Traer los cambios del proyecto original cuando cambia la versión del juego sube la versión **MENOR** (por ejemplo `avance/v0.3.0`, que trae el soporte de 2026.11.25).
 
 ## Relación con otras versiones
 

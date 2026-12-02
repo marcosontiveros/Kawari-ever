@@ -2,10 +2,11 @@
 
 Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y se menciona en el commit.
 
-## Por validar en el juego (`avance/v0.2.1`)
+## Por validar en el juego (`avance/v0.3.0`)
 
+- [ ] **Kawari actualizado a la versión 7.58h1 del juego (2026.11.25)** con los cambios del proyecto original. Comprobar que el cliente actualizado entra y carga la zona.
 - [ ] **Contadores del diario con la estructura corregida** (variables en el byte 10, confirmado con una captura del servidor oficial). Comprobar que el rastreador y el diario muestran los contadores.
-- [ ] **Aviso en pantalla de cada muerte** ("Wharf Rat 1/3"). En retail es el paquete `Notice2` (16 bytes: id de evento u32, id de aviso u8, nº de valores u8, relleno u16, dos u32: actual y total). En la captura (7.58 hotfix, 2026.11.25) es el opcode 440, pero falta su opcode para la versión que soporta Kawari.
+- [ ] **Aviso en pantalla de cada muerte** ("Wharf Rat 1/3"), paquete `QuestNotice` (opcode 440, sacado de la captura). El número de aviso es el índice del enemigo (0 = Wharf Rat, 1 = Lost Lamb, 2 = Little Ladybug), como en Sapphire; si sale el nombre de otro enemigo, hay que revisar ese reparto.
 - [ ] Al completar una misión se entregan los objetos de recompensa (fijos y el opcional elegido).
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.
@@ -35,7 +36,7 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
   - **Respawn acelerado por muertes recientes**: el tiempo base (`popInterval` de Sapphire o 2 min) se reduce con las muertes del grupo en los últimos minutos, hasta un mínimo del 25 %.
   - **No aparecer encima de un jugador**: elegir un punto libre al azar a más de 20 yalms de cualquier jugador.
 
-## `avance/v0.3.0`
+## `avance/v0.4.0`
 
 - [ ] **Experiencia al matar.** Basada en `ExpToNext` del nivel del monstruo (la columna `BaseExp` que usa Sapphire ya no existe en 7.x), ajustada por diferencia de nivel, con bonificación por cadena. Valores configurables en `config.yaml`: `exp_kills_per_level` (15), `chain_window_seconds` (30), `chain_bonus_per_step` (10 %), `chain_max_bonus` (100 %).
 - [ ] **Loot.** Copiar las 310 tablas de `data/lootTables/bnpc` de Sapphire, enlazarlas por el nombre en inglés del monstruo (Wharf Rat → `bnpc_wharfRat`) y añadir los objetos al inventario al morir. Los objetos de misión los da cada script de misión, no estas tablas.

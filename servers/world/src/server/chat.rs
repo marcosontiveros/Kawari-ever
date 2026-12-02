@@ -156,7 +156,6 @@ fn process_debug_commands(
     from_actor_id: ObjectId,
     chat_message: &SeString,
 ) -> bool {
-    // TODO: Ensure the message has no SEString macros (e.g. auto-translate phrases)?
     let chat_message = chat_message.to_string();
 
     let parts: Vec<&str> = chat_message.split(' ').collect();

@@ -281,6 +281,9 @@ impl ZoneConnection {
     /// Spawns a new object.
     pub async fn spawn_object(&mut self, spawn: SpawnObject) {
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::SpawnObject(spawn));
+        self.cached_eobj_base_ids
+            .insert(spawn.layout_id, spawn.base_id);
+        self.cached_eobj_args2.insert(spawn.entity_id, spawn.args2);
 
         self.send_ipc_from(spawn.entity_id, ipc).await;
     }

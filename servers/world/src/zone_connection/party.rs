@@ -75,8 +75,6 @@ impl ZoneConnection {
             });
 
             self.send_ipc_self(ipc).await;
-
-            self.is_party_leader = self.player_data.character.actor_id == leader_actor_id;
         } else {
             // If there's no data, then we're the one who left.
             let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::PartyList {
@@ -93,7 +91,6 @@ impl ZoneConnection {
             self.send_ipc_self(ipc).await;
 
             self.party_id = 0;
-            self.is_party_leader = false;
         }
 
         // TODO:

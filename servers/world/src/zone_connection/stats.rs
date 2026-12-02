@@ -385,7 +385,7 @@ impl ZoneConnection {
         {
             let game_data = self.game_data.lock();
 
-            ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UnkClassRelated {
+            ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::PlayerClassInfo {
                 classjob_id: self.player_data.classjob.current_class as u8,
                 class_level: self.current_level(&game_data),
                 current_level: self.current_level(&game_data),

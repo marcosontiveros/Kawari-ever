@@ -20,7 +20,8 @@ use kawari::{
 
 use crate::{
     ActiveQuests, Bitmask, BuddyLevels, CharaMake, ClassExperience, ClassLevels,
-    FavoriteAetherytes, GlassesIds, GrandCompanyRanks, PartyMembers, QuestBitmask, SharedFates,
+    FavoriteAetherytes, GlassesIds, GrandCompanyRanks, InstanceQuery, PartyMembers, QuestBitmask,
+    SharedFates,
 };
 
 #[derive(Insertable, Identifiable, Queryable, Selectable, AsChangeset, Debug, Default, Clone)]
@@ -152,6 +153,7 @@ pub struct Volatile {
     pub position: Position,
     pub rotation: f64,
     pub zone_id: i32,
+    pub query: InstanceQuery,
     pub display_flags: EquipDisplayFlag,
     pub title: i32,
     pub is_online: bool,

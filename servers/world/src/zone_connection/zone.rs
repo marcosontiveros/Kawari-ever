@@ -1,8 +1,10 @@
 //! All things zone related, such as changing the weather or warping.
 
 use crate::{
-    InstanceQuery, ObsfucationData, ToServer, ZoneConnection, inventory::BuyBackList, lua::LuaZone,
-    zone_connection::TeleportQuery,
+    InstanceQuery, ToServer, ZoneConnection,
+    inventory::BuyBackList,
+    lua::LuaZone,
+    zone_connection::{OldLocation, TeleportQuery},
 };
 use kawari::{
     common::{
@@ -13,11 +15,12 @@ use kawari::{
     ipc::zone::{
         ActorControlCategory, ApartmentBuildingState, Condition, DutyFinderSetting, Furniture,
         FurnitureList, House, HouseList, ServerZoneIpcData, ServerZoneIpcSegment,
-        UpdateMapMarkersForWardDivision, WardDivision, WardDivisionInfo, WardMapInfo,
-        WardMapInfoFlags, ZoneInit, ZoneInitFlags,
+        UpdateMapMarkersForWardDivision, WardDivisionInfo, WardMapInfo, WardMapInfoFlags, ZoneInit,
+        ZoneInitFlags,
     },
     packet::{ConnectionState, PacketSegment, ScramblerKeyGenerator, SegmentData, SegmentType},
 };
+use physis::layer::WardDivision;
 
 impl ZoneConnection {
     /// Request to change the zone to a given TerritoryType and position/rotation.
@@ -31,7 +34,6 @@ impl ZoneConnection {
     ) {
         self.handle
             .send(ToServer::ChangeZone(
-                self.id,
                 self.player_data.character.actor_id,
                 new_zone_id,
                 new_position,
@@ -56,12 +58,25 @@ impl ZoneConnection {
         self.content_handler_id = handler_id;
         self.player_data.buyback_list = BuyBackList::default();
         self.synced_level = None;
+        self.cached_eobj_base_ids.clear();
+        self.cached_eobj_args2.clear();
 
         let bound_by_duty = matches!(lua_zone.query, InstanceQuery::InstancedContent { .. });
+
+        // Store old location if needed
+        if !lua_zone.query.can_log_out_of() {
+            self.old_location = Some(OldLocation {
+                zone_id: self.player_data.volatile.zone_id as u16,
+                query: self.player_data.volatile.query,
+                position: self.player_data.volatile.position,
+                rotation: self.player_data.volatile.rotation as f32,
+            });
+        }
 
         // Commit back our zone id and other volatile info on zone change.
         {
             self.player_data.volatile.zone_id = lua_zone.zone_id as i32;
+            self.player_data.volatile.query = lua_zone.query;
             self.player_data.volatile.position = exit_position;
             self.player_data.volatile.rotation = exit_rotation as f64;
 
@@ -69,19 +84,13 @@ impl ZoneConnection {
             db.commit_volatile(&self.player_data);
         }
 
+        let seed1 = fastrand::u8(..);
+        let seed2 = fastrand::u8(..);
+        let seed3 = fastrand::u32(..);
+
         // Generate obsfucation-related keys if needed.
         if self.config.enable_packet_obsfucation {
-            let seed1 = fastrand::u8(..);
-            let seed2 = fastrand::u8(..);
-            let seed3 = fastrand::u32(..);
-
             let generator = ScramblerKeyGenerator::new();
-
-            self.obsfucation_data = ObsfucationData {
-                seed1,
-                seed2,
-                seed3,
-            };
 
             let ConnectionState::Zone { scrambler_keys, .. } = &mut self.state else {
                 panic!("Unexpected connection type!");
@@ -109,9 +118,9 @@ impl ZoneConnection {
             ServerZoneIpcSegment::new(ServerZoneIpcData::InitializeObfuscation {
                 unk_before: [0; 6],
                 obsfucation_mode: OBFUSCATION_ENABLED_MODE,
-                seed1: !self.obsfucation_data.seed1,
-                seed2: !self.obsfucation_data.seed2,
-                seed3: !self.obsfucation_data.seed3,
+                seed1: !seed1,
+                seed2: !seed2,
+                seed3: !seed3,
             })
         } else {
             ServerZoneIpcSegment::new(ServerZoneIpcData::InitializeObfuscation {
@@ -134,7 +143,8 @@ impl ZoneConnection {
             let owned_housing;
             {
                 let mut db = self.database.lock();
-                owned_housing = db.find_owned_housing(self.player_data.character.content_id as u64);
+                owned_housing =
+                    db.find_owned_housing(self.player_data.character.content_id as u64, false);
             }
 
             let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::OwnedHousing(owned_housing));
@@ -272,7 +282,9 @@ impl ZoneConnection {
         if lua_zone.intended_use == TerritoryIntendedUse::HousingOutdoor
             && let InstanceQuery::Ward { ward } = lua_zone.query
         {
-            self.populate_ward(lua_zone.zone_id, ward).await;
+            let ward_division = lua_zone.get_ward_division(exit_position);
+            self.populate_ward(lua_zone.zone_id, ward, ward_division)
+                .await;
         }
 
         if lua_zone.intended_use == TerritoryIntendedUse::HousingIndoor
@@ -334,17 +346,13 @@ impl ZoneConnection {
         self.initial_login = false;
     }
 
-    pub async fn populate_ward(&mut self, zone_id: u16, ward_id: u16) {
+    pub async fn populate_ward(&mut self, zone_id: u16, ward_id: u16, ward_division: WardDivision) {
         // First, send some house info!
         let mut houses = [House::default(); 30];
         let mut division_map_markers = [WardMapInfo::default(); 30];
         let division_info = WardDivisionInfo {
             apartment_building_state: ApartmentBuildingState::IsOwn, // TODO: Get our actual apartment state from the db
-            ward_division: if self.entering_subdivision {
-                WardDivision::SubDivision
-            } else {
-                WardDivision::MainDivision
-            },
+            ward_division,
         };
 
         let furniture;
@@ -353,12 +361,11 @@ impl ZoneConnection {
             let mut gamedata = self.game_data.lock();
             let all_houses = database.find_houses_in_ward(&mut gamedata, zone_id, ward_id);
             // TODO: Furniture is always empty for now, see database/housing.rs
-            furniture =
-                database.find_furniture_in_ward(zone_id, ward_id, self.entering_subdivision);
+            furniture = database.find_furniture_in_ward(zone_id, ward_id, ward_division);
 
             // First get the ranges of the division we're entering, and the opposite division we're NOT entering.
             // `database.find_houses_in_ward` returns all 60 plots in order, so we can safely divide it up in halves.
-            let (main_range, opposite_range) = if self.entering_subdivision {
+            let (main_range, opposite_range) = if ward_division == WardDivision::SubDivision {
                 (30..all_houses.len(), 0..30)
             } else {
                 (0..30, 30..all_houses.len())
@@ -414,11 +421,7 @@ impl ZoneConnection {
             ServerZoneIpcData::UpdateMapMarkersForWardDivision(UpdateMapMarkersForWardDivision {
                 ward_division_info: WardDivisionInfo {
                     apartment_building_state: ApartmentBuildingState::None, // TODO: Get the apartment state for the opposite division
-                    ward_division: if self.entering_subdivision {
-                        WardDivision::MainDivision
-                    } else {
-                        WardDivision::SubDivision
-                    },
+                    ward_division,
                 },
                 info: division_map_markers,
             }),
@@ -439,8 +442,6 @@ impl ZoneConnection {
             )))
             .await;
         }
-
-        self.entering_subdivision = false; // TODO: Not sure if we'll need to reset this here but it should be okay for now
     }
 
     /// Request to teleport the player to the given `warp_id`, which is an index in the Warp Excel sheet.
@@ -485,18 +486,14 @@ impl ZoneConnection {
                 .await;
         }
 
-        self.entering_subdivision = false;
-
         // If we're using the housing aethernet, we need to inform the client about the division they're going to.
         if let InstanceQuery::Ward { ward } = zone.query {
-            {
+            let ward_division = {
                 let mut gamedata = self.game_data.lock();
-                if gamedata.is_subdivision_aetheryte(aetheryte_id) {
-                    self.entering_subdivision = true;
-                }
-            }
-            self.populate_ward(self.player_data.volatile.zone_id as u16, ward)
-                .await;
+                gamedata.get_aetheryte_division(aetheryte_id)
+            };
+
+            self.populate_ward(zone.zone_id, ward, ward_division).await;
         }
     }
 
@@ -509,11 +506,6 @@ impl ZoneConnection {
     }
 
     pub async fn join_content(&mut self, id: u16, settings: DutyFinderSetting) {
-        // Store our old information, for when we leave the instance
-        self.old_zone_id = self.player_data.volatile.zone_id as u16;
-        self.old_position = self.player_data.volatile.position;
-        self.old_rotation = self.player_data.volatile.rotation as f32;
-
         self.handle
             .send(ToServer::JoinContent(
                 self.player_data.character.actor_id,

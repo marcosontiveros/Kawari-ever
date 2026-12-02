@@ -52,3 +52,7 @@ function onYield(scene, id, results, player)
     player:register_for_content(GAME_DATA:lookup_ikd_route_content(route))
     player:finish_event()
 end
+
+function onNestedEventFinished(handler, results, player)
+    player:finish_event()
+end

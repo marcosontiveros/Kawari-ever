@@ -11,8 +11,8 @@ use kawari::{
 use crate::{
     ContentEventHandler, CraftingEventHandler, FateEventHandler, FishingEventHandler, GameData,
     GatheringEventHandler, GimmickAccessorEventHandler, GimmickBillEventHandler,
-    GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler, ShopEventHandler,
-    SpecialShopEventHandler, ZoneConnection,
+    GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler, PlacardEventHandler,
+    ShopEventHandler, SpecialShopEventHandler, WorldDatabase, ZoneConnection,
 };
 
 use super::lua::LuaPlayer;
@@ -36,7 +36,14 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
 
     async fn on_enter_trigger(&self, event: &Event, player: &mut LuaPlayer, arg: u32) {}
 
-    async fn on_talk(&self, event: &Event, target_id: ObjectTypeId, player: &mut LuaPlayer) {}
+    async fn on_talk(
+        &self,
+        event: &Event,
+        target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        connection: &mut ZoneConnection,
+    ) {
+    }
 
     /// Called for each active quest when the player kills an enemy.
     async fn on_enemy_killed(
@@ -129,9 +136,18 @@ pub fn dispatch_event(
     game_data: Arc<Mutex<GameData>>,
     connection: &ZoneConnection,
     actor_id: ObjectId,
+    args2: Option<u32>,
+    database: Arc<Mutex<WorldDatabase>>,
 ) -> Option<Box<dyn EventHandler>> {
     let generic_lua_event = |path: &str| -> Option<Box<dyn EventHandler>> {
-        if let Some(event) = LuaEventHandler::new(handler_id, base_id, path, game_data.clone()) {
+        if let Some(event) = LuaEventHandler::new(
+            handler_id,
+            base_id,
+            path,
+            game_data.clone(),
+            args2,
+            database.clone(),
+        ) {
             Some(Box::new(event))
         } else {
             tracing::warn!("{path} was not found!");
@@ -207,17 +223,24 @@ pub fn dispatch_event(
                 let mut game_data = game_data.lock();
                 script_name = game_data.get_custom_talk_name(handler_id.0);
             }
-            let Ok(script_id) = extract_script_id(&script_name) else {
-                tracing::error!(
-                    "Unable to obtain script id from script {script_name}, the event cannot continue!"
-                );
-                return None;
-            };
 
-            let script_folder = folder_from_script_id(script_id);
-            let script_path = format!("events/custom/{script_folder}/{script_name}.lua");
+            // First check if we need to run a Rust-based CustomTalk. Otherwise, onward to Lua.
+            match script_name.as_str() {
+                "CmnDefHousingSignboard_00135" => Some(Box::new(PlacardEventHandler::new())),
+                _ => {
+                    let Ok(script_id) = extract_script_id(&script_name) else {
+                        tracing::error!(
+                            "Unable to obtain script id from script {script_name}, the event cannot continue!"
+                        );
+                        return None;
+                    };
 
-            generic_lua_event(&script_path)
+                    let script_folder = folder_from_script_id(script_id);
+                    let script_path = format!("events/custom/{script_folder}/{script_name}.lua");
+
+                    generic_lua_event(&script_path)
+                }
+            }
         }
         HandlerType::GimmickAccessor => Some(Box::new(GimmickAccessorEventHandler::new())),
         HandlerType::GimmickBill => Some(Box::new(GimmickBillEventHandler::new())),

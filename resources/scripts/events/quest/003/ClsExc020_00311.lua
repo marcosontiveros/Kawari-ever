@@ -28,10 +28,11 @@ KILLS_NEEDED = 3
 --   ENEMY2 -> UI8BL (low half of variable B)
 -- Confirmed against a retail capture. Retail also keeps the number of enemy types that reached
 -- KILLS_NEEDED in UI8AH (the high half of variable A).
+-- notice is the on-screen message to show ("Wharf Rat 1/3"), which is the enemy index.
 KILL_COUNTERS = {
-    [ENEMY0 or 347] = { variable = 1, high = false },
-    [ENEMY1 or 338] = { variable = 2, high = true },
-    [ENEMY2 or 49]  = { variable = 2, high = false },
+    [ENEMY0 or 347] = { variable = 1, high = false, notice = 0 },
+    [ENEMY1 or 338] = { variable = 2, high = true, notice = 1 },
+    [ENEMY2 or 49]  = { variable = 2, high = false, notice = 2 },
 }
 
 COMPLETED_TYPES_COUNTER = { variable = 1, high = true }
@@ -135,6 +136,9 @@ function onEnemyKilled(base_id, name_id, player)
     end
 
     set_counter(variables, counter, count + 1)
+
+    -- Retail shows the progress message first, then updates the quest
+    player:send_quest_notice(EVENT_ID, counter.notice, { count + 1, KILLS_NEEDED })
 
     -- Count how many enemy types are done, which retail stores in UI8AH
     local done_types = 0
