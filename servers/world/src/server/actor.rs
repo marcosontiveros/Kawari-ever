@@ -541,6 +541,22 @@ pub fn spawn_custom_bnpc(
     Some(actor_id)
 }
 
+/// HP of normal enemies at the levels seen in retail captures, interpolating between them.
+/// Returns None above the highest known level.
+/// Known so far: level 1 = 44, 2 = 51, 4 = 68 and 12 = 243 (Little Ladybug, Wharf Rat and others).
+fn enemy_hp_from_retail(level: u32) -> Option<u32> {
+    const KNOWN: [(u32, u32); 4] = [(1, 44), (2, 51), (4, 68), (12, 243)];
+    let level = level.max(1);
+    for pair in KNOWN.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        if level <= to.0 {
+            let t = (level - from.0) as f32 / (to.0 - from.0) as f32;
+            return Some((from.1 as f32 + (to.1 as f32 - from.1 as f32) * t).round() as u32);
+        }
+    }
+    None
+}
+
 /// Creates the NPC spawn data based off of game data and whatever parameters you require.
 pub fn create_npc_common_spawn(
     game_data: &mut GameData,
@@ -554,6 +570,8 @@ pub fn create_npc_common_spawn(
 
     let usable_hp;
     if let Some(hp) = hp {
+        usable_hp = hp;
+    } else if let Some(hp) = enemy_hp_from_retail(level) {
         usable_hp = hp;
     } else {
         let classjob_id = 0; // Pretty sure it's this for all enemies

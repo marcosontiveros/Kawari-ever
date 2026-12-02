@@ -982,4 +982,35 @@ mod damage_tests {
             assert!((95..=105).contains(&damage));
         }
     }
+
+    /// An enemy as set up in `Instance::insert_npc`, attacking a level 3 Marauder with 38 defense.
+    fn enemy_auto_attack(level: u32) -> u64 {
+        let enemy = BaseParameters {
+            level,
+            level_main: level_main_stat(level),
+            base_speed: 60,
+            level_modifier: 60,
+            attack_power: level_main_stat(level),
+            determination: level_main_stat(level),
+            primary_stat_modifier: 100,
+            weapon_damage: level.saturating_sub(1) * 3 / 2,
+            ..Default::default()
+        };
+        let marauder = BaseParameters {
+            defense: 38,
+            level_modifier: 60,
+            ..Default::default()
+        };
+        let damage =
+            enemy.physical_damage_before_variance(100, enemy.weapon_damage_factor() as f64);
+        marauder.mitigate_physical_damage(damage as u16) as u64
+    }
+
+    #[test]
+    fn enemy_damage_matches_retail_capture() {
+        // Retail: about 1 at level 1 (Little Ladybug), 2-3 at level 2 and 5 at level 4
+        assert_eq!(enemy_auto_attack(1), 1);
+        assert!((2..=3).contains(&enemy_auto_attack(2)));
+        assert!((4..=6).contains(&enemy_auto_attack(4)));
+    }
 }

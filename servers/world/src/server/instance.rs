@@ -463,11 +463,18 @@ impl Instance {
             level as u32,
         );
         parameters.calculate_potencies(&param_grow, Some(&modifiers));
-        // Enemies don't have a weapon item. This "weapon damage" makes their attacks match a retail
-        // capture at levels 2-4 (auto-attacks of about 3 and 5 against a level 4 Marauder).
+        // Enemies don't have a weapon item. This "weapon damage" makes their auto-attacks match retail
+        // captures against a level 3-4 Marauder: about 1 at level 1, 2-3 at level 2 and 5 at level 4.
         // TODO: calibrate higher levels with more captures.
-        parameters.weapon_damage = level as u32;
+        parameters.weapon_damage = (level as u32).saturating_sub(1) * 3 / 2;
         parameters.weapon_delay_ms = 3000;
+        // In case the enemy's classjob has no modifiers, use the base values.
+        if parameters.primary_stat_modifier == 0 {
+            parameters.primary_stat_modifier = 100;
+        }
+        if parameters.attack_power == 0 {
+            parameters.attack_power = parameters.level_main;
+        }
 
         self.actors.insert(
             id,
