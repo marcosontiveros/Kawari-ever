@@ -543,9 +543,21 @@ pub fn spawn_custom_bnpc(
 
 /// HP of normal enemies at the levels seen in retail captures, interpolating between them.
 /// Returns None above the highest known level.
-/// Known so far: level 1 = 44, 2 = 51, 4 = 68 and 12 = 243 (Little Ladybug, Wharf Rat and others).
+/// Known so far from Middle and Lower La Noscea (Little Ladybug, Wharf Rat, FATE enemies and others).
 fn enemy_hp_from_retail(level: u32) -> Option<u32> {
-    const KNOWN: [(u32, u32); 4] = [(1, 44), (2, 51), (4, 68), (12, 243)];
+    const KNOWN: [(u32, u32); 11] = [
+        (1, 44),
+        (2, 51),
+        (3, 59),
+        (4, 68),
+        (5, 91),
+        (6, 108),
+        (7, 126),
+        (8, 143),
+        (9, 160),
+        (12, 243),
+        (17, 369),
+    ];
     let level = level.max(1);
     for pair in KNOWN.windows(2) {
         let (from, to) = (pair[0], pair[1]);

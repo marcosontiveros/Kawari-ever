@@ -14,6 +14,10 @@ pub struct Timeline {
     /// A series of actions (to play in sequence) on death.
     #[serde(default)]
     pub on_death: Vec<TimepointData>,
+    /// Scales all the damage this enemy deals, in percent (100 when missing).
+    /// Some enemies hit softer than others of the same level in retail, like Lost Lambs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage_percent: Option<u32>,
 }
 
 impl Timeline {
@@ -73,6 +77,7 @@ mod tests {
                 autoattack_action_id: 872,
                 timeline_always_plays: false,
                 on_death: Vec::default(),
+                damage_percent: None,
                 timepoints: vec![Timepoint {
                     time: 20,
                     data: TimepointData::Action { action_id: 872 }

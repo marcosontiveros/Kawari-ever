@@ -110,18 +110,25 @@ pub struct BaseParameters {
     pub weapon_delay_ms: u32,
     /// Whether this is a tank, which changes how attack power and tenacity scale.
     pub is_tank: bool,
+    /// Scales the damage dealt, in percent. 0 means unchanged (100%).
+    pub damage_percent: u32,
 }
 
 /// The base value of main stats (strength, vitality...) at a given level, also known as "level main".
 ///
-/// It's not in the game data. Below level 50 this curve matches the known values at levels 1-4
-/// (20, 21, 22, 24, confirmed with a retail capture at level 4) and 50 (202). Above 50 it interpolates
-/// between the values documented by the community.
+/// It's not in the game data. Levels 1-5 are confirmed with retail captures (determination equals it),
+/// 6-10 are community values, and up to 50 a curve through levels 5, 10 and 50 (202) is used.
+/// Above 50 it interpolates between the values documented by the community.
 pub fn level_main_stat(level: u32) -> u32 {
+    const LOW_LEVELS: [u32; 10] = [20, 21, 22, 24, 26, 27, 29, 31, 33, 35];
+
     let level = level.clamp(1, 100);
+    if level <= 10 {
+        return LOW_LEVELS[level as usize - 1];
+    }
     if level < 50 {
         let level = level as f64;
-        return (18.873706 + 1.07453416 * level + 0.05175983 * level * level + 1e-6).floor() as u32;
+        return (19.638889 + 1.008333 * level + 0.052778 * level * level + 1e-6).floor() as u32;
     }
 
     const ANCHORS: [(u32, u32); 6] = [
@@ -347,7 +354,7 @@ impl BaseParameters {
     fn calc_physical_damage(&self, potency: u32) -> u16 {
         let base =
             self.physical_damage_before_variance(potency, self.weapon_damage_factor() as f64);
-        Self::apply_variance(base)
+        self.finish_damage(base)
     }
 
     /// Calculates auto-attack damage, which also scales with the weapon's delay.
@@ -360,7 +367,7 @@ impl BaseParameters {
         // Keeping the decimals here matches retail better (10.3 average at level 3 with a 3.20 delay axe).
         let auto_attack = self.weapon_damage_factor() as f64 * delay_ms as f64 / 3000.0;
         let base = self.physical_damage_before_variance(potency, auto_attack);
-        Self::apply_variance(base)
+        self.finish_damage(base)
     }
 
     /// f(WD): weapon damage plus a part of "level main" depending on the classjob.
@@ -394,6 +401,16 @@ impl BaseParameters {
 
         let d1 = potency as u64 * f_ap * f_det / 100 / 1000;
         ((d1 * f_tnc / 1000) as f64 * weapon_factor / 100.0).floor() as u64
+    }
+
+    /// Applies `damage_percent`, then the random variation.
+    fn finish_damage(&self, damage: u64) -> u16 {
+        let damage = if self.damage_percent > 0 {
+            damage * self.damage_percent as u64 / 100
+        } else {
+            damage
+        };
+        Self::apply_variance(damage)
     }
 
     /// Random damage variation of ±5%, like retail.
@@ -944,6 +961,8 @@ mod damage_tests {
         assert_eq!(level_main_stat(2), 21);
         assert_eq!(level_main_stat(3), 22);
         assert_eq!(level_main_stat(4), 24);
+        assert_eq!(level_main_stat(5), 26);
+        assert_eq!(level_main_stat(10), 35);
         assert_eq!(level_main_stat(50), 202);
         assert_eq!(level_main_stat(90), 390);
         assert_eq!(level_main_stat(100), 440);
@@ -1012,5 +1031,16 @@ mod damage_tests {
         assert_eq!(enemy_auto_attack(1), 1);
         assert!((2..=3).contains(&enemy_auto_attack(2)));
         assert!((4..=6).contains(&enemy_auto_attack(4)));
+    }
+
+    #[test]
+    fn player_damage_at_level_5_matches_retail_capture() {
+        // Level 5 Marauder: 33 strength, Weathered War Axe
+        let parameters = marauder(5, 33, 65);
+        let weapon = parameters.weapon_damage_factor() as f64;
+        // Heavy Swing: 16-17 in retail
+        assert_eq!(parameters.physical_damage_before_variance(150, weapon), 16);
+        // Maim combo: 26-29 in retail
+        assert_eq!(parameters.physical_damage_before_variance(250, weapon), 27);
     }
 }

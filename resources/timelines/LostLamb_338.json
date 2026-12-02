@@ -1,0 +1,14 @@
+{
+    "autoattack_action_id": 872,
+    "timeline_always_plays": false,
+    "damage_percent": 55,
+    "timepoints": [
+        {
+            "data": {
+                "type": "action",
+                "action_id": 591
+            },
+            "time": 6
+        }
+    ]
+}

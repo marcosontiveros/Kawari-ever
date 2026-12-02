@@ -395,7 +395,7 @@ impl Instance {
         game_data: &mut GameData,
     ) {
         // Load drop-ins
-        let mut timeline = serde_json::from_str(
+        let mut timeline: kawari::common::Timeline = serde_json::from_str(
             &std::fs::read_to_string(config.filesystem.locate_timeline_file("Default.json"))
                 .unwrap(),
         )
@@ -475,6 +475,7 @@ impl Instance {
         if parameters.attack_power == 0 {
             parameters.attack_power = parameters.level_main;
         }
+        parameters.damage_percent = timeline.damage_percent.unwrap_or(100);
 
         self.actors.insert(
             id,
