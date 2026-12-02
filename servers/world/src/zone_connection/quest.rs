@@ -78,6 +78,12 @@ impl ZoneConnection {
     pub async fn accept_quest(&mut self, id: u32) {
         let adjusted_id = adjust_quest_id(id);
 
+        // Accepting a quest that's already active would add it to the journal twice
+        if self.find_active_quest(id).is_some() {
+            tracing::warn!("Tried to accept quest {adjusted_id}, but it's already active!");
+            return;
+        }
+
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::AcceptQuest {
             quest_id: adjusted_id,
         });
@@ -211,17 +217,12 @@ impl ZoneConnection {
     pub async fn cancel_quest(&mut self, id: u32) {
         let adjusted_id = adjust_quest_id(id);
 
-        // Remove it from our internal data model
-        if let Some(index) = self
-            .player_data
+        // Remove it from our internal data model (every copy, in case it was accepted twice)
+        self.player_data
             .quest
             .active
             .0
-            .iter()
-            .position(|x| x.id == adjusted_id as u16)
-        {
-            self.player_data.quest.active.0.remove(index);
-        }
+            .retain(|x| x.id != adjusted_id as u16);
 
         // TODO: inform the player, im not sure what this looks like in retail
 
