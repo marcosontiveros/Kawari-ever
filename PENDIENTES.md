@@ -10,7 +10,7 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 - [ ] Al completar una misión se entregan los objetos de recompensa (fijos y el opcional elegido).
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.
-- [ ] El servidor ya no se congela al matar monstruos con la IA activa.
+- [ ] **El servidor ya no se congela** (`WATCHDOG ... npc_behavior`). Causa: el tick y el manejo de mensajes corrían en paralelo y tomaban los bloqueos de datos y de red en orden distinto. Ahora corren en la misma tarea.
 - [ ] Ya no aparece `desynced with the client's Oodle state` en combate (búfer de paquetes en la conexión de juego).
 - [ ] Quitar el vigilante temporal (`servers/world/src/server/watchdog.rs`) cuando se confirme lo anterior.
 
