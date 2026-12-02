@@ -65,6 +65,51 @@ pub const MAXIMUM_RESTED_EXP: i32 = 604800;
 /// Number of seconds betwee auto attacks. No idea how close this is to retail.
 pub const AUTO_ATTACK_RATE: i64 = 3;
 
+/// Maximum distance (in yalms) for melee auto-attacks. Retail uses 3 yalms from the edge of the target's
+/// hitbox, but we don't know hitbox sizes yet so this includes some leeway for them.
+pub const MELEE_AUTO_ATTACK_RANGE: f32 = 4.0;
+
+/// Maximum distance (in yalms) for ranged (and caster) auto-attacks.
+pub const RANGED_AUTO_ATTACK_RANGE: f32 = 25.0;
+
+/// ClassJob ids that auto-attack in melee range. Everything else is considered ranged.
+pub const MELEE_CLASSJOBS: [u8; 15] = [
+    1,  // Gladiator
+    2,  // Pugilist
+    3,  // Marauder
+    4,  // Lancer
+    19, // Paladin
+    20, // Monk
+    21, // Warrior
+    22, // Dragoon
+    29, // Rogue
+    30, // Ninja
+    32, // Dark Knight
+    34, // Samurai
+    37, // Gunbreaker
+    39, // Reaper
+    41, // Viper
+];
+
+/// Returns the auto-attack range for this ClassJob.
+pub fn auto_attack_range(classjob_id: u8) -> f32 {
+    if MELEE_CLASSJOBS.contains(&classjob_id) {
+        MELEE_AUTO_ATTACK_RANGE
+    } else {
+        RANGED_AUTO_ATTACK_RANGE
+    }
+}
+
+/// Whether an actor at `from` with `rotation` is facing `to`, within a 180 degree arc in front of it.
+pub fn is_facing(from: glam::Vec3A, rotation: f32, to: glam::Vec3A) -> bool {
+    let forward = glam::Vec2::new(rotation.sin(), rotation.cos());
+    let to_target = glam::Vec2::new(to.x - from.x, to.z - from.z);
+    if to_target.length_squared() < f32::EPSILON {
+        return true;
+    }
+    forward.dot(to_target.normalize()) >= 0.0
+}
+
 /// Used to check whether the striking dummy NPC should be invincible.
 pub const STRIKING_DUMMY_NAME_ID: u32 = 541;
 
@@ -1969,5 +2014,31 @@ mod tests {
             buffer.into_inner(),
             vec![0x81, 0x00, 0x86, 0x0F, 0x54, 0x01, 0x3F, 0x00]
         );
+    }
+}
+
+#[cfg(test)]
+mod auto_attack_tests {
+    use super::*;
+    use glam::Vec3A;
+
+    #[test]
+    fn facing_uses_ffxiv_rotation() {
+        let origin = Vec3A::ZERO;
+        // Rotation 0 faces +Z
+        assert!(is_facing(origin, 0.0, Vec3A::new(0.0, 0.0, 5.0)));
+        assert!(!is_facing(origin, 0.0, Vec3A::new(0.0, 0.0, -5.0)));
+        // Rotation pi/2 faces +X
+        let east = std::f32::consts::FRAC_PI_2;
+        assert!(is_facing(origin, east, Vec3A::new(5.0, 0.0, 0.0)));
+        assert!(!is_facing(origin, east, Vec3A::new(-5.0, 0.0, 0.0)));
+        // Same position always counts as facing
+        assert!(is_facing(origin, 1.0, origin));
+    }
+
+    #[test]
+    fn auto_attack_ranges() {
+        assert_eq!(auto_attack_range(3), MELEE_AUTO_ATTACK_RANGE); // Marauder
+        assert_eq!(auto_attack_range(5), RANGED_AUTO_ATTACK_RANGE); // Archer
     }
 }

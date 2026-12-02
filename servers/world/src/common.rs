@@ -239,6 +239,8 @@ pub enum FromServer {
     PlayInitialCutscene(u32, u32),
     /// A FATE was completed. This is meant to track SHARED FATE completion and not much else yet.
     FATEComplete,
+    /// This player killed an enemy, with the given BNpcBase and BNpcName ids. Used for quest objectives.
+    EnemyKilled(u32, u32),
     /// Instruct the client's zone connection to check if the teleport can be shared.
     CheckTeleportSharingEligibility(u32),
     /// Inform the client of their player's new CharacterMode.

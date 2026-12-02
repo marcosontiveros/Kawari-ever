@@ -13,6 +13,7 @@ members = [
     "servers/world",
 
     # Tools
+    "tools/capture-dump",
     "tools/navimesh",
     "tools/run",
 ]

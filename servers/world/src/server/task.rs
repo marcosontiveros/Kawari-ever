@@ -49,6 +49,27 @@ pub enum QueuedTaskData {
     TerminateDirector { handler_id: HandlerId },
 }
 
+impl QueuedTaskData {
+    /// Name of this task, used by the watchdog.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::CastAction { .. } => "task CastAction",
+            Self::LoseStatusEffect { .. } => "task LoseStatusEffect",
+            Self::DeadFadeOut { .. } => "task DeadFadeOut",
+            Self::DeadDespawn { .. } => "task DeadDespawn",
+            Self::CastEventAction { .. } => "task CastEventAction",
+            Self::FishBite { .. } => "task FishBite",
+            Self::SealBossWall { .. } => "task SealBossWall",
+            Self::PacketSegment { .. } => "task PacketSegment",
+            Self::WarpToPopRange { .. } => "task WarpToPopRange",
+            Self::ResetCombo { .. } => "task ResetCombo",
+            Self::RespawnMob { .. } => "task RespawnMob",
+            Self::EndFate { .. } => "task EndFate",
+            Self::TerminateDirector { .. } => "task TerminateDirector",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct QueuedTask {
     pub point: Instant,

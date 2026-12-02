@@ -223,7 +223,10 @@ pub fn execute_action(
     }
 
     // tell them the action results
+    super::watchdog::stage("execute_action: applying results");
     if let Some(mut effects_builder) = effects_builder {
+        let killed_enemy;
+
         // Update our internal data model to their new HP
         {
             let mut data = data.lock();
@@ -473,7 +476,30 @@ pub fn execute_action(
                 }
             }
 
+            // If this action is about to kill an enemy, remember which one, so the attacker's quests can count it.
+            killed_enemy = match instance.find_actor(request.target.object_id) {
+                Some(NetworkedActor::Npc { spawn, .. })
+                    if spawn.common.health_points == 0
+                        && spawn.common.mode != CharacterMode::Dead =>
+                {
+                    Some((spawn.common.base_id, spawn.common.name_id))
+                }
+                _ => None,
+            };
+
+            super::watchdog::stage("execute_action: update_actor_hp_mp");
             update_actor_hp_mp(network.clone(), instance, request.target.object_id);
+        }
+
+        // Inform the attacker after letting go of the world data lock.
+        super::watchdog::stage("execute_action: sending kill notice");
+        if let Some((base_id, name_id)) = killed_enemy {
+            let mut network = network.lock();
+            network.send_to_by_actor_id(
+                from_actor_id,
+                FromServer::EnemyKilled(base_id, name_id),
+                DestinationNetwork::ZoneClients,
+            );
         }
 
         // TODO: send Cooldown ActorControlSelf

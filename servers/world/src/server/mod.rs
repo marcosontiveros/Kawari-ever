@@ -45,7 +45,7 @@ use kawari::{
     common::{
         AUTO_ATTACK_RATE, CharacterMode, DEAD_DESPAWN_TIME, MAX_SPAWNED_ACTORS,
         MAX_SPAWNED_OBJECTS, MOB_RESPAWN_TIME, ObjectId, ObjectTypeId, ObjectTypeKind, Position,
-        WarpType, determine_initial_pop_range, euler_to_direction,
+        WarpType, auto_attack_range, determine_initial_pop_range, euler_to_direction, is_facing,
     },
     config::get_config,
     ipc::zone::{
@@ -74,6 +74,7 @@ mod npc_behavior;
 mod social;
 mod spawn_allocator;
 mod task;
+mod watchdog;
 mod zone;
 
 #[derive(Default, Debug, Clone)]
@@ -190,15 +191,19 @@ impl WorldServer {
     }
 
     /// Removes instances without players in them, which wastes resources.
+    /// Instances that are generating their navmesh are kept around until it's done.
     fn cleanup_dead_instances(&mut self) {
         self.instances.retain(|instance| {
-            matches!(
-                instance.generate_navmesh,
-                NavmeshGenerationStep::None | NavmeshGenerationStep::Needed(..)
-            ) && instance
+            let has_players = instance
                 .actors
                 .iter()
-                .any(|x| matches!(x.1, NetworkedActor::Player { .. }))
+                .any(|x| matches!(x.1, NetworkedActor::Player { .. }));
+            let generating_navmesh = matches!(
+                instance.generate_navmesh,
+                NavmeshGenerationStep::Started(..)
+            );
+
+            has_players || generating_navmesh
         });
     }
 }
@@ -228,12 +233,14 @@ fn server_logic_tick(
 
         for instance in &mut data.instances {
             let mut haters = HashMap::new();
+            watchdog::stage("npc_behavior");
             npc_behavior::npc_behavior(network.clone(), game_data.clone(), instance, &mut haters);
 
             let mut actors_now_gimmick_jumping = Vec::new();
             let mut actors_now_inside_instance_exits = Vec::new();
             let mut actors_now_outside_instance_entrances = Vec::new();
             let mut actors_autoattacking = Vec::new();
+            let mut actors_stop_autoattacking = Vec::new();
 
             // Player area stuffs
             for (id, actor) in &instance.actors {
@@ -301,12 +308,31 @@ fn server_logic_tick(
                 };
 
                 // TODO: find a better place for this
-                if autoattack_target.is_some() {
-                    // Schedule any pending auto-attacks:
-                    let should_auto_attack =
-                        (*autoattack_timing % (AUTO_ATTACK_RATE + 1)) == AUTO_ATTACK_RATE;
-                    if should_auto_attack {
-                        actors_autoattacking.push(*id);
+                if let Some(target_id) = autoattack_target {
+                    // Stop auto-attacking if the target is gone or dead.
+                    let target = instance.find_actor(*target_id);
+                    let target_alive = target.is_some_and(|target| {
+                        let common = target.get_common_spawn();
+                        common.health_points > 0 && common.mode != CharacterMode::Dead
+                    });
+
+                    if !target_alive {
+                        actors_stop_autoattacking.push(*id);
+                    } else if let Some(target) = target {
+                        // Schedule any pending auto-attacks:
+                        let should_auto_attack =
+                            (*autoattack_timing % (AUTO_ATTACK_RATE + 1)) == AUTO_ATTACK_RATE;
+
+                        // Like retail, out of range or facing away just skips the swing without turning auto-attack off.
+                        let common = actor.get_common_spawn();
+                        let in_range = Vec3A::distance(actor.position().0, target.position().0)
+                            <= auto_attack_range(common.class_job);
+                        let facing =
+                            is_facing(actor.position().0, common.rotation, target.position().0);
+
+                        if should_auto_attack && in_range && facing {
+                            actors_autoattacking.push(*id);
+                        }
                     }
                 }
 
@@ -560,6 +586,26 @@ fn server_logic_tick(
                 }
             }
 
+            // Turn off auto-attack for players whose target died or disappeared
+            for actor in &actors_stop_autoattacking {
+                if let Some(NetworkedActor::Player {
+                    autoattack_target, ..
+                }) = instance.find_actor_mut(*actor)
+                {
+                    *autoattack_target = None;
+                }
+
+                let mut network = network.lock();
+                network.send_to_by_actor_id(
+                    *actor,
+                    FromServer::ActorControl(
+                        *actor,
+                        ActorControlCategory::SetAutoAttack { auto_attack: false },
+                    ),
+                    DestinationNetwork::ZoneClients,
+                );
+            }
+
             // Process any auto-attacks
             for actor in &actors_autoattacking {
                 let Some(NetworkedActor::Player {
@@ -725,7 +771,9 @@ fn server_logic_tick(
             }
 
             // Process any director tasks for this instance.
+            watchdog::stage("director_tick");
             director_tick(network.clone(), instance, game_data.clone());
+            watchdog::stage("fate_tick");
             fate_tick(network.clone(), instance, game_data.clone());
         }
         // Ensure the rested EXP counter only happens every 10 seconds.
@@ -741,6 +789,7 @@ fn server_logic_tick(
         }
     }
 
+    watchdog::stage("server_logic_tick: updating hp/mp");
     for id in actors_to_update_hp_mp {
         let mut data = data.lock();
         let instance = data.find_actor_instance_mut(id).unwrap();
@@ -795,13 +844,16 @@ pub async fn server_main_loop(
         let network = network.clone();
         let game_data = game_data.clone();
         let lua = lua.clone();
+        watchdog::spawn();
         tokio::task::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_millis(500)); // Be careful when changing this, as the rested EXP may become whacky.
             interval.tick().await;
             loop {
+                watchdog::stage("waiting for next tick");
                 interval.tick().await;
 
                 // Execute general server logic
+                watchdog::stage("server_logic_tick");
                 server_logic_tick(
                     data.clone(),
                     network.clone(),
@@ -814,6 +866,7 @@ pub async fn server_main_loop(
                     let mut tasks_to_execute = Vec::new();
 
                     // Gather list of tasks to execute
+                    watchdog::stage("gathering queued tasks");
                     {
                         let mut data = data.lock();
                         for (i, instance) in data.instances.iter_mut().enumerate() {
@@ -828,6 +881,7 @@ pub async fn server_main_loop(
                     }
 
                     for (instance_index, task) in &tasks_to_execute {
+                        watchdog::stage(task.data.name());
                         match &task.data {
                             QueuedTaskData::CastAction { request, .. } => {
                                 execute_action(

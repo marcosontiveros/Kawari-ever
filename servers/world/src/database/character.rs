@@ -222,6 +222,15 @@ impl WorldDatabase {
     }
 
     /// Commit the dynamic player data back to the database
+    /// Saves only the quest data. Much cheaper than `commit_player_data`, so it's safe to call during gameplay.
+    pub fn commit_quests(&mut self, data: &PlayerData) {
+        use models::*;
+
+        data.quest
+            .save_changes::<Quest>(&mut self.connection)
+            .unwrap();
+    }
+
     pub fn commit_player_data(&mut self, data: &PlayerData) {
         use models::*;
 

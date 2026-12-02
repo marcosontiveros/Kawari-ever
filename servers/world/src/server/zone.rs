@@ -200,7 +200,9 @@ impl Zone {
                     continue;
                 };
 
-                // Load drop-ins
+                // Load drop-ins. A zone can have several (for example planmap and planlive), but only
+                // from the first search directory that has any, so additional resource paths can override ours.
+                let mut found_dropin = false;
                 for entry in search_dir.flatten() {
                     if !entry.file_name().to_str().unwrap().ends_with(".json") {
                         continue;
@@ -212,7 +214,7 @@ impl Zone {
                                 if lvb.sections[0].lgb_paths.contains(&dropin.appends) {
                                     tracing::info!("Loaded dropin from {:?}", entry.path());
                                     zone.dropin_layers.append(&mut dropin.layers);
-                                    break 'outer;
+                                    found_dropin = true;
                                 }
                             }
                             Err(err) => {
@@ -220,6 +222,10 @@ impl Zone {
                             }
                         }
                     }
+                }
+
+                if found_dropin {
+                    break 'outer;
                 }
             }
 
@@ -1141,8 +1147,16 @@ pub fn handle_zone_messages(
             let mut data = data.lock();
 
             // replace the connection's actor in the table
-            let instance = data.find_actor_instance_mut(*from_actor_id).unwrap();
-            *instance.find_actor_mut(*from_actor_id).unwrap() = NetworkedActor::Player {
+            let Some(instance) = data.find_actor_instance_mut(*from_actor_id) else {
+                tracing::warn!(
+                    "Client {from_id:?} loaded into a zone, but their actor isn't in any instance!"
+                );
+                return true;
+            };
+            let Some(actor) = instance.find_actor_mut(*from_actor_id) else {
+                return true;
+            };
+            *actor = NetworkedActor::Player {
                 spawn: player_spawn.clone(),
                 status_effects: StatusEffects::default(),
                 teleport_query: TeleportQuery::default(),

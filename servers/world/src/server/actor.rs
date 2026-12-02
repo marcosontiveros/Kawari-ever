@@ -357,6 +357,7 @@ pub fn set_shared_group_timeline_state(
 
 // Sends the ActorControls to inform the actor that they're dead.
 pub fn kill_actor(network: Arc<Mutex<NetworkState>>, instance: &mut Instance, actor_id: ObjectId) {
+    super::watchdog::stage("kill_actor");
     let mut network = network.lock();
 
     // First, set their state (otherwise they can still walk)
@@ -398,6 +399,7 @@ pub fn kill_actor(network: Arc<Mutex<NetworkState>>, instance: &mut Instance, ac
     if let Some(npc_id) = npc_id
         && let Some(director) = &mut instance.directors.first_mut()
     {
+        super::watchdog::stage("kill_actor: director");
         director.on_actor_death(npc_id, position.unwrap());
     }
 
@@ -405,10 +407,12 @@ pub fn kill_actor(network: Arc<Mutex<NetworkState>>, instance: &mut Instance, ac
     if let Some(fate_id) = fate_id
         && let Some(fate) = instance.find_fate_by_id_mut(fate_id as u32)
     {
+        super::watchdog::stage("kill_actor: fate");
         fate.data.on_actor_death();
     }
 
     // Cancel existing tasks
+    super::watchdog::stage("kill_actor: queueing despawn");
     instance.cancel_actor_tasks(actor_id);
     let intended_use = instance.zone.intended_use;
 

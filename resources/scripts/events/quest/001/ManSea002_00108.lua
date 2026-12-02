@@ -2,8 +2,19 @@
 -- NOTE: These quests are so similar, ensure changes are synced between all of them!
 
 -- scene 0: show quest prompt
+-- scene 50: introductory text, played after accepting
 
+QUEST_ID = 108 -- Already-adjusted quest id, as expected by has_quest()
+-- This quest's Excel data has no TERRITORYTYPE0, so fall back to the real zone.
+-- 128 = Limsa Lominsa Upper Decks (s1t1)
+FALLBACK_TERRITORY = 128
 function onTalk(target, player)
+    -- Already accepted (or completed): don't offer the prompt again
+    if player:has_quest(QUEST_ID) then
+        player:finish_event()
+        return
+    end
+
     -- Show the quest prompt
     player:play_scene(0, HIDE_HOTBAR, {})
 end
@@ -17,10 +28,11 @@ function onReturn(scene, results, player)
         local old_rotation = player.rotation
 
         -- Just like in retail, "seamlessly" transition them to the real zone:
-        player:change_territory(TERRITORYTYPE0, { x = old_position.x, y = old_position.y, z = old_position.z }, old_rotation)
-
+        local destination = TERRITORYTYPE0 or FALLBACK_TERRITORY
+        player:change_territory(destination, { x = old_position.x, y = old_position.y, z = old_position.z }, old_rotation)
+		
         -- Send a message to remind the player that the rest of the quest won't function
-        player:send_message("You reached the end of this quest! Interacting with the quest giver will not advance it any further.")
+        player:send_message("Quest accepted. The next steps of this quest are not implemented yet.")
     end
 
     player:finish_event()

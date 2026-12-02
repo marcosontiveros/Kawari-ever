@@ -147,6 +147,8 @@ pub enum LuaTask {
     },
     FinishQuest {
         id: u32,
+        /// Index of the optional item reward the player picked, if any.
+        optional_reward: Option<u32>,
     },
     GainStatusEffect {
         effect_id: u16,
@@ -159,6 +161,10 @@ pub enum LuaTask {
     QuestSequence {
         id: u32,
         sequence: u8,
+    },
+    QuestVariables {
+        id: u32,
+        variables: [u8; 6],
     },
     CancelQuest {
         id: u32,
