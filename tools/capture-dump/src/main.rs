@@ -27,6 +27,8 @@ Options:
   --from HH:MM:SS     Only packets at or after this time.
   --to HH:MM:SS       Only packets at or before this time.
   --utc-offset <h>    Show times in your timezone, e.g. -6. Times are UTC by default.
+  --actor <id>        Only packets sent by or about this actor (hexadecimal, as printed, e.g. 40003FB4).
+                      Can be given several times.
   --opcodes <file>    Path to Kawari's opcodes.yml, for packet names
                       (default: resources/data/opcodes.yml).";
 
@@ -67,6 +69,8 @@ struct Options {
     to: Option<u32>,
     utc_offset_hours: i64,
     opcodes_path: String,
+    /// If not empty, only packets whose source or target actor is one of these.
+    actors: Vec<u32>,
 }
 
 fn main() {
@@ -110,6 +114,12 @@ fn main() {
     let mut shown = 0;
     for packet in &packets {
         let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
+        if !options.actors.is_empty()
+            && !options.actors.contains(&packet.source_actor)
+            && !options.actors.contains(&packet.target_actor)
+        {
+            continue;
+        }
         if options.from.is_some_and(|from| seconds_of_day < from)
             || options.to.is_some_and(|to| seconds_of_day > to)
         {
@@ -155,6 +165,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
     let mut to = None;
     let mut utc_offset_hours = 0;
     let mut opcodes_path = "resources/data/opcodes.yml".to_string();
+    let mut actors = Vec::new();
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -168,6 +179,14 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
                     .map_err(|_| "--utc-offset must be a whole number of hours")?
             }
             "--opcodes" => opcodes_path = args.next().ok_or("--opcodes needs a path")?,
+            "--actor" => {
+                let value = args.next().ok_or("--actor needs an actor id")?;
+                let value = value.trim_start_matches("0x").trim_start_matches("0X");
+                actors
+                    .push(u32::from_str_radix(value, 16).map_err(|_| {
+                        format!("Invalid actor id {value}, it must be hexadecimal")
+                    })?);
+            }
             _ => positional.push(arg),
         }
     }
@@ -199,6 +218,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
         to,
         utc_offset_hours,
         opcodes_path,
+        actors,
     })
 }
 
