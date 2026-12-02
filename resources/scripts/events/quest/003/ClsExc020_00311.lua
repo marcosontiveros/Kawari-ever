@@ -26,12 +26,15 @@ KILLS_NEEDED = 3
 --   ENEMY0 -> UI8AL (low half of variable A)
 --   ENEMY1 -> UI8BH (high half of variable B)
 --   ENEMY2 -> UI8BL (low half of variable B)
--- If the journal shows the counters on the wrong enemy, this table is what needs changing.
+-- Confirmed against a retail capture. Retail also keeps the number of enemy types that reached
+-- KILLS_NEEDED in UI8AH (the high half of variable A).
 KILL_COUNTERS = {
     [ENEMY0 or 347] = { variable = 1, high = false },
     [ENEMY1 or 338] = { variable = 2, high = true },
     [ENEMY2 or 49]  = { variable = 2, high = false },
 }
+
+COMPLETED_TYPES_COUNTER = { variable = 1, high = true }
 
 local function get_counter(variables, counter)
     local value = variables[counter.variable]
@@ -133,13 +136,19 @@ function onEnemyKilled(base_id, name_id, player)
 
     set_counter(variables, counter, count + 1)
 
-    -- Once every enemy has been slain enough times, clear the counters and move on
-    local all_done = true
+    -- Count how many enemy types are done, which retail stores in UI8AH
+    local done_types = 0
+    local total_types = 0
     for _, c in pairs(KILL_COUNTERS) do
-        if get_counter(variables, c) < KILLS_NEEDED then
-            all_done = false
+        total_types = total_types + 1
+        if get_counter(variables, c) >= KILLS_NEEDED then
+            done_types = done_types + 1
         end
     end
+    set_counter(variables, COMPLETED_TYPES_COUNTER, done_types)
+
+    -- Once every enemy has been slain enough times, clear the counters and move on
+    local all_done = done_types == total_types
 
     if all_done then
         player:set_quest_variables(EVENT_ID, { 0, 0, 0, 0, 0, 0 })

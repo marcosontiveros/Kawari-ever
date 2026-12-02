@@ -4,7 +4,8 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 
 ## Por validar en el juego (`avance/v0.2.1`)
 
-- [ ] **El diario no muestra los contadores de muertes** (ni con las variables en el byte 5, como el Kawari original y Sapphire, ni en el byte 4, como la `QuestWork` del cliente). El servidor sí los guarda y la misión avanza bien. Falta averiguar qué necesita el cliente: quizá el aviso de progreso (`EventNotice`/`Notice2` en Sapphire), cuyo opcode para 7.x no tiene Kawari. Hace falta una captura del servidor oficial o el Kawari original (codeberg.org está bloqueado en este entorno).
+- [ ] **Contadores del diario con la estructura corregida** (variables en el byte 10, confirmado con una captura del servidor oficial). Comprobar que el rastreador y el diario muestran los contadores.
+- [ ] **Aviso en pantalla de cada muerte** ("Wharf Rat 1/3"). En retail es el paquete `Notice2` (16 bytes: id de evento u32, id de aviso u8, nº de valores u8, relleno u16, dos u32: actual y total). En la captura (7.58 hotfix, 2026.11.25) es el opcode 440, pero falta su opcode para la versión que soporta Kawari.
 - [ ] Al completar una misión se entregan los objetos de recompensa (fijos y el opcional elegido).
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.

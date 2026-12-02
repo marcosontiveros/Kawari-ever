@@ -24,6 +24,7 @@ impl ZoneConnection {
             quests.push(ActiveQuest {
                 id: quest.id,
                 sequence: quest.sequence,
+                accept_classjob: quest.accept_classjob,
                 variables: quest.variables,
                 ..Default::default()
             });
@@ -82,23 +83,15 @@ impl ZoneConnection {
         });
         self.send_ipc_self(ipc).await;
 
-        // Ensure its updated in the journal or whatever
-        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateQuest {
-            index: 0,
-            quest: ActiveQuest {
-                id: adjusted_id as u16,
-                sequence: 0xFF,
-                ..Default::default()
-            },
-        });
-        self.send_ipc_self(ipc).await;
-
-        // Then add it to our own internal data model
+        // Add it to our own internal data model, then update the journal for its slot
         self.player_data.quest.active.0.push(PersistentQuest {
             id: adjusted_id as u16,
             sequence: 0xFF,
             variables: [0; 6],
+            accept_classjob: self.player_data.classjob.current_class as u8,
         });
+        let index = self.player_data.quest.active.0.len() - 1;
+        self.send_quest_update(index).await;
 
         self.send_quest_tracker().await;
         self.save_progress();
@@ -256,6 +249,7 @@ impl ZoneConnection {
             quest: ActiveQuest {
                 id: quest.id,
                 sequence: quest.sequence,
+                accept_classjob: quest.accept_classjob,
                 variables: quest.variables,
                 ..Default::default()
             },

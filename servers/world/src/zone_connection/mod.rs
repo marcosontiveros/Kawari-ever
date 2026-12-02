@@ -72,6 +72,9 @@ pub struct PersistentQuest {
     /// Quest-specific variables (UI8A to UI8F), for example kill counters shown in the journal.
     #[serde(default)]
     pub variables: [u8; 6],
+    /// The ClassJob the quest was accepted with.
+    #[serde(default)]
+    pub accept_classjob: u8,
 }
 
 /// Persistent player data.
