@@ -19,6 +19,9 @@ Usage:
       Prints the packets whose contents include <number> as a 16-bit or 32-bit value, with their bytes.
   kawari-capture-dump <capture.cfcap> opcode <opcode> [<opcode>...] [options]
       Prints the packets with these opcodes, with their bytes.
+  kawari-capture-dump <capture.cfcap> combat [options]
+      Prints combat already decoded: enemies appearing (level and HP), casts, every hit with its
+      damage, HP changes, and your class/level. No names or account details are printed.
   kawari-capture-dump <capture.cfcap> check [options]
       Compares every opcode in the capture with Kawari's opcodes.yml: whether Kawari knows it,
       and whether the packet size matches. Only prints opcodes, names and sizes, no contents.
@@ -60,6 +63,7 @@ enum Mode {
     Find(u32),
     Opcodes(Vec<u16>),
     Check,
+    Combat,
 }
 
 struct Options {
@@ -111,6 +115,43 @@ fn main() {
         return;
     }
 
+    if let Mode::Combat = options.mode {
+        let opcode_of = |name: &str| {
+            names
+                .iter()
+                .find(|((from_server, _), info)| *from_server && info.name == name)
+                .map(|((_, opcode), _)| *opcode)
+        };
+        let combat_opcodes = CombatOpcodes {
+            action_effect: opcode_of("ActionEffect1"),
+            spawn_npc: opcode_of("SpawnNpc"),
+            update_hp: opcode_of("UpdateHpMpTp"),
+            actor_cast: opcode_of("ActorCast"),
+            class_info: opcode_of("UpdateClassInfo"),
+        };
+        for packet in &packets {
+            let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
+            if !options.actors.is_empty()
+                && !options.actors.contains(&packet.source_actor)
+                && !options.actors.contains(&packet.target_actor)
+            {
+                continue;
+            }
+            if options.from.is_some_and(|from| seconds_of_day < from)
+                || options.to.is_some_and(|to| seconds_of_day > to)
+            {
+                continue;
+            }
+            if let Some(line) = describe_combat_packet(packet, &combat_opcodes) {
+                println!(
+                    "{} {line}",
+                    format_time(packet.timestamp_ms, options.utc_offset_hours)
+                );
+            }
+        }
+        return;
+    }
+
     let mut shown = 0;
     for packet in &packets {
         let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
@@ -128,7 +169,7 @@ fn main() {
 
         let show_bytes = match &options.mode {
             Mode::Summary => false,
-            Mode::Check => unreachable!(),
+            Mode::Check | Mode::Combat => unreachable!(),
             Mode::Find(value) => {
                 if !contains_value(&packet.data, *value) {
                     continue;
@@ -194,6 +235,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
     let mode = match mode_name.as_str() {
         "summary" => Mode::Summary,
         "check" => Mode::Check,
+        "combat" => Mode::Combat,
         "find" => {
             let value = positional.first().ok_or("find needs a number")?;
             Mode::Find(parse_number(value)?)
@@ -345,6 +387,131 @@ fn print_packet(
             println!("    {:04X}: {}", i * 16, hex.join(" "));
         }
     }
+}
+
+/// Opcodes of the packets the combat mode decodes, looked up by name in opcodes.yml.
+struct CombatOpcodes {
+    action_effect: Option<u16>,
+    spawn_npc: Option<u16>,
+    update_hp: Option<u16>,
+    actor_cast: Option<u16>,
+    class_info: Option<u16>,
+}
+
+fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        data.get(offset..offset + 2)?.try_into().ok()?,
+    ))
+}
+
+fn read_u32(data: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        data.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+fn read_f32(data: &[u8], offset: usize) -> Option<f32> {
+    Some(f32::from_le_bytes(
+        data.get(offset..offset + 4)?.try_into().ok()?,
+    ))
+}
+
+/// Describes one effect entry (8 bytes) of an ActionEffect.
+fn describe_effect(entry: &[u8]) -> Option<String> {
+    let value = u16::from_le_bytes([entry[6], entry[7]]) as u32;
+    match entry[0] {
+        0 => None,
+        1 => Some("miss".to_string()),
+        3 => {
+            // Large values keep their high byte in the 5th parameter
+            let amount = if entry[4] & 0x40 != 0 {
+                value + ((entry[5] as u32) << 16)
+            } else {
+                value
+            };
+            let mut text = format!("damage {amount} (type {})", entry[2] & 0x0F);
+            if entry[1] & 0x20 != 0 {
+                text.push_str(" critical");
+            }
+            if entry[1] & 0x40 != 0 {
+                text.push_str(" direct hit");
+            }
+            if entry[3] != 0 {
+                text.push_str(&format!(" bonus {}%", entry[3]));
+            }
+            Some(text)
+        }
+        4 => Some(format!("heal {value}")),
+        5 => Some(format!("blocked {value}")),
+        6 => Some(format!("parried {value}")),
+        0x0E | 0x0F => Some(format!("gain status {value}")),
+        0x10 => Some(format!("lose status {value}")),
+        0x1B => Some(format!("combo action {value}")),
+        kind => Some(format!("effect {kind} value {value}")),
+    }
+}
+
+/// Decodes the combat-related packets. Offsets are for game version 2026.11.25.
+fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<String> {
+    let data = &packet.data;
+    let opcode = Some(packet.opcode);
+    if !packet.from_server {
+        return None;
+    }
+
+    if opcode == opcodes.action_effect {
+        let action_id = read_u32(data, 8)?;
+        let animation_lock = read_f32(data, 16)?;
+        let target = read_u32(data, 112)?;
+        let effects: Vec<String> = (0..8)
+            .filter_map(|i| data.get(42 + i * 8..50 + i * 8))
+            .filter_map(describe_effect)
+            .collect();
+        return Some(format!(
+            "ACTION {:08X} -> {target:08X} action {action_id} (lock {animation_lock:.2}s): {}",
+            packet.source_actor,
+            if effects.is_empty() {
+                "no effects".to_string()
+            } else {
+                effects.join(", ")
+            }
+        ));
+    }
+    if opcode == opcodes.spawn_npc {
+        return Some(format!(
+            "SPAWN  {:08X} base {} name {} level {} hp {}/{}",
+            packet.source_actor,
+            read_u32(data, 0x40)?,
+            read_u32(data, 0x44)?,
+            data.get(0x86)?,
+            read_u32(data, 0x60)?,
+            read_u32(data, 0x5C)?,
+        ));
+    }
+    if opcode == opcodes.actor_cast {
+        return Some(format!(
+            "CAST   {:08X} -> {:08X} action {} cast time {:.2}s",
+            packet.source_actor,
+            read_u32(data, 12)?,
+            read_u32(data, 4)?,
+            read_f32(data, 8)?,
+        ));
+    }
+    if opcode == opcodes.update_hp {
+        return Some(format!(
+            "HP     {:08X} {}",
+            packet.source_actor,
+            read_u32(data, 0)?
+        ));
+    }
+    if opcode == opcodes.class_info {
+        return Some(format!(
+            "CLASS  classjob {} level {}",
+            data.first()?,
+            read_u16(data, 2)?
+        ));
+    }
+    None
 }
 
 /// What the capture shows for one opcode in one direction.
@@ -752,6 +919,35 @@ mod tests {
         assert_eq!(seen[&(true, 1)].count, 2);
         assert_eq!(format_sizes(&seen[&(true, 1)].sizes), "8");
         assert_eq!(seen[&(false, 2)].count, 1);
+    }
+
+    #[test]
+    fn describes_combat_packets() {
+        let opcodes = CombatOpcodes {
+            action_effect: Some(842),
+            spawn_npc: Some(300),
+            update_hp: Some(525),
+            actor_cast: Some(804),
+            class_info: Some(488),
+        };
+        // A Little Ladybug's skill from a retail capture: 4 damage plus a combo effect
+        let mut data = vec![0u8; 124];
+        data[8..12].copy_from_slice(&370u32.to_le_bytes());
+        data[42..50].copy_from_slice(&[0x03, 0x00, 0x73, 0x00, 0x00, 0x00, 0x04, 0x00]);
+        data[50..58].copy_from_slice(&[0x1B, 0x00, 0x00, 0x00, 0x00, 0x80, 0x72, 0x01]);
+        data[112..116].copy_from_slice(&0x10124D79u32.to_le_bytes());
+        let packet = Packet {
+            timestamp_ms: 0,
+            from_server: true,
+            opcode: 842,
+            source_actor: 0x40003F3A,
+            target_actor: 0x10124D79,
+            data,
+        };
+        assert_eq!(
+            describe_combat_packet(&packet, &opcodes).unwrap(),
+            "ACTION 40003F3A -> 10124D79 action 370 (lock 0.00s): damage 4 (type 3), combo action 370"
+        );
     }
 
     #[test]
