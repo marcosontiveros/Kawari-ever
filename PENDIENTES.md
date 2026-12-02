@@ -4,6 +4,8 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 
 ## Por validar en el juego (`avance/v0.3.0`)
 
+Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/paradas, habilidades de los monstruos y que ya no se queden congelados.
+
 - [ ] **Kawari actualizado a la versión 7.58h1 del juego (2026.11.25)** con los cambios del proyecto original. Comprobar que el cliente actualizado entra y carga la zona.
 - [ ] Cambiar a Middle La Noscea mientras se genera su navmesh ya no tumba el servidor.
 - [ ] El autoataque no golpea fuera de alcance ni de espaldas, y se apaga al morir el objetivo.
@@ -13,6 +15,7 @@ Lista de trabajo pendiente del fork. Cuando algo se termine, se quita de aquí y
 
 ## Misiones
 
+- [ ] **PRIORIDAD: terminar la cadena de misiones iniciales de Limsa Lominsa hasta sintonizar el aetheryte.** Ya hay scripts de *Coming to Limsa Lominsa* (`ManSea001_00107`) y *Close to Home* (`ManSea002_00108` para Marauder, `ManSea003_00109` para Arcanist), pero hay que revisar que la cadena completa funcione de principio a fin (cada paso de *Close to Home*: hablar con los NPC, sintonizar el aethernet y el aetheryte) y completar lo que falte. Usar las capturas de retail desde el inicio del juego (`kawari-capture-dump ... find <id de misión>` y `opcode 546 440`) para comprobar secuencias y variables.
 - [ ] **Siguiente misión del Marauder** (`ClsExc050_00313`, id 313) no tiene script. Wyrnzoen la ofrece, pero el servidor la ignora.
 
 ## Combate
