@@ -84,6 +84,8 @@ pub enum NetworkedActor {
         dueling_opponent_id: ObjectId,
         /// Whether or not cooldowns should be cheatily removed.
         remove_cooldowns: bool,
+        /// When each cooldown group (CooldownGroup in the Action sheet) is ready again.
+        cooldowns_ready_at: std::collections::HashMap<u8, Instant>,
         /// Whether the player can execute a combo action. If so, contains a Some of the last action used.
         last_combo_action: u16,
         /// Sequence into the current combo.
@@ -571,7 +573,13 @@ pub fn create_npc_common_spawn(
         let primary_stat = game_data
             .get_job_primary_stat(classjob_id as u16)
             .unwrap_or(1);
-        base_parameters.perform_calculations(primary_stat, &tribe_row, &param_grow, &modifiers);
+        base_parameters.perform_calculations(
+            primary_stat,
+            &tribe_row,
+            &param_grow,
+            &modifiers,
+            level,
+        );
         base_parameters.calculate_potencies(&param_grow, None); // TODO: If NPCs have classjob modifiers and such, change that None!
 
         usable_hp = base_parameters.hp;

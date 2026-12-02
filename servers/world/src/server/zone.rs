@@ -1152,6 +1152,7 @@ pub fn handle_zone_messages(
                 parameters: BaseParameters::default(),
                 dueling_opponent_id: ObjectId::default(),
                 remove_cooldowns: false,
+                cooldowns_ready_at: Default::default(),
                 last_combo_action: 0,
                 combo_sequence: 0,
                 autoattack_target: None,

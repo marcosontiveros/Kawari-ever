@@ -455,8 +455,19 @@ impl Instance {
             .unwrap_or(1);
 
         let mut parameters = BaseParameters::default();
-        parameters.perform_calculations(primary_stat, &tribe_row, &param_grow, &modifiers);
+        parameters.perform_calculations(
+            primary_stat,
+            &tribe_row,
+            &param_grow,
+            &modifiers,
+            level as u32,
+        );
         parameters.calculate_potencies(&param_grow, Some(&modifiers));
+        // Enemies don't have a weapon item. This "weapon damage" makes their attacks match a retail
+        // capture at levels 2-4 (auto-attacks of about 3 and 5 against a level 4 Marauder).
+        // TODO: calibrate higher levels with more captures.
+        parameters.weapon_damage = level as u32;
+        parameters.weapon_delay_ms = 3000;
 
         self.actors.insert(
             id,
@@ -525,6 +536,7 @@ impl Instance {
                 parameters: BaseParameters::default(),
                 dueling_opponent_id: ObjectId::default(),
                 remove_cooldowns: false,
+                cooldowns_ready_at: Default::default(),
                 last_combo_action: 0,
                 combo_sequence: 0,
                 autoattack_target: None,

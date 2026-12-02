@@ -186,6 +186,10 @@ pub struct ItemRow {
     pub defense: u16,
     /// Magic defense;
     pub magic_defense: u16,
+    /// Physical weapon damage.
+    pub damage_phys: u16,
+    /// Weapon delay, in milliseconds.
+    pub delay_ms: u16,
 }
 
 #[derive(Debug)]
@@ -237,6 +241,19 @@ impl Modifiers {
         };
 
         (value as f32 * (modifier as f32 / 100.0)).floor() as u32
+    }
+
+    /// The raw modifier (100 = unchanged) for an attribute.
+    pub fn get(&self, index: u8) -> u16 {
+        match index {
+            1 => self.strength,
+            2 => self.dexterity,
+            3 => self.vitality,
+            4 => self.intelligence,
+            5 => self.mind,
+            6 => self.piety,
+            _ => 100,
+        }
     }
 }
 
@@ -460,6 +477,8 @@ impl GameData {
                 base_param_values: matched_row.BaseParamValue,
                 defense: matched_row.DefensePhys,
                 magic_defense: matched_row.DefenseMag,
+                damage_phys: matched_row.DamagePhys,
+                delay_ms: matched_row.Delayms,
                 equip_restrictions: self
                     .get_equipslot_restrictions(matched_row.EquipSlotCategory)
                     .unwrap(),
@@ -1117,6 +1136,13 @@ impl GameData {
         })
     }
 
+    /// Whether this classjob is a tank (its Role is 1).
+    pub fn is_tank_class_job(&mut self, classjob_id: u32) -> bool {
+        self.classjob_sheet
+            .row(classjob_id)
+            .is_some_and(|row| row.Role == 1)
+    }
+
     /// Gets the classjob ID associated with this soul crystal item ID.
     pub fn get_applicable_classjob(&mut self, soul_crystal_id: u32) -> Option<u32> {
         for (id, row) in self.classjob_sheet.into_iter().flatten_subrows() {
@@ -1354,6 +1380,14 @@ impl GameData {
             row.Mind,
             row.Piety,
         ]
+    }
+
+    /// The action's recast time in milliseconds (before skill/spell speed), or 0 if unknown.
+    pub fn get_action_recast_ms(&mut self, id: u32) -> u32 {
+        self.action_sheet
+            .row(id)
+            .map(|row| row.Recast100ms as u32 * 100)
+            .unwrap_or_default()
     }
 
     pub fn get_action_cooldown_group(&mut self, id: u32) -> u8 {

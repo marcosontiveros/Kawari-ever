@@ -1,6 +1,9 @@
 //! Executing actions and other related functions.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use mlua::Function;
 use parking_lot::Mutex;
@@ -23,10 +26,13 @@ use kawari::{
     config::get_config,
     ipc::zone::{
         ActionEffect, ActionRequest, ActionType, ActorControlCategory, BattleNpcSubKind,
-        CommonSpawn, EffectEntry, EffectResult, ObjectKind, ServerZoneIpcData,
+        CommonSpawn, DamageType, EffectEntry, EffectResult, ObjectKind, ServerZoneIpcData,
         ServerZoneIpcSegment, SpawnNpc, TargetEffect, TargetEffectKind,
     },
 };
+
+/// How early an action can arrive before its recast is over without a warning, to allow for latency.
+const RECAST_TOLERANCE: Duration = Duration::from_millis(300);
 
 /// Process action-related messages.
 pub fn handle_action_messages(
@@ -36,16 +42,55 @@ pub fn handle_action_messages(
     msg: &ToServer,
 ) -> bool {
     if let ToServer::ActionRequest(from_id, from_actor_id, request) = msg {
-        let (category, cast_time);
+        let (category, cast_time, recast_ms, cooldown_group);
         {
             let mut game_data = game_data.lock();
             (category, cast_time) = game_data.get_casttime(request.action_id).unwrap();
+            if request.action_type == ActionType::Action {
+                recast_ms = game_data.get_action_recast_ms(request.action_id);
+                cooldown_group = game_data.get_action_cooldown_group(request.action_id);
+            } else {
+                recast_ms = 0;
+                cooldown_group = 0;
+            }
         }
 
         let mut data = data.lock();
         let Some(instance) = data.find_actor_instance_mut(*from_actor_id) else {
             return true;
         };
+
+        // Check the recast (for example 2.5 seconds for weaponskills like Heavy Swing and Maim).
+        // The client already waits for it, so for now this only warns, to spot actions that come too early.
+        if recast_ms > 0
+            && cooldown_group != 0
+            && let Some(NetworkedActor::Player {
+                parameters,
+                cooldowns_ready_at,
+                remove_cooldowns: false,
+                ..
+            }) = instance.find_actor_mut(*from_actor_id)
+        {
+            // Weaponskills and spells are shortened by skill/spell speed, like their cast time
+            let adjusted_recast_ms = parameters
+                .get_adjusted_cast_time(category, recast_ms)
+                .max(0);
+            let now = Instant::now();
+            if let Some(ready_at) = cooldowns_ready_at.get(&cooldown_group)
+                && now + RECAST_TOLERANCE < *ready_at
+            {
+                tracing::warn!(
+                    "Action {} used {} ms before its recast ({} ms) was over",
+                    request.action_id,
+                    (*ready_at - now).as_millis(),
+                    adjusted_recast_ms
+                );
+            }
+            cooldowns_ready_at.insert(
+                cooldown_group,
+                now + Duration::from_millis(adjusted_recast_ms as u64),
+            );
+        }
 
         let Some(actor) = instance.find_actor(*from_actor_id) else {
             return true;
@@ -341,11 +386,24 @@ pub fn execute_action(
                     TargetEffectKind::Damage {
                         amount,
                         damage_element,
+                        damage_type,
                         ..
                     } => {
                         let Some(actor) = instance.find_actor_mut(request.target.object_id) else {
                             continue;
                         };
+
+                        // Players reduce the damage they take with their defense.
+                        // Enemies have no defense stat in this formula, like in the community's.
+                        if let NetworkedActor::Player { parameters, .. } = actor
+                            && !matches!(
+                                damage_type,
+                                DamageType::Magic | DamageType::Unique | DamageType::LimitBreak
+                            )
+                        {
+                            *amount = parameters.mitigate_physical_damage(*amount);
+                        }
+
                         let common_spawn = actor.get_common_spawn_mut();
                         if common_spawn.name_id != STRIKING_DUMMY_NAME_ID {
                             common_spawn.health_points =
