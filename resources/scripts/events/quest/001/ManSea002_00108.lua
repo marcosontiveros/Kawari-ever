@@ -26,6 +26,8 @@ NPC_REPORT = 0x198779
 
 AETHERYTE_ID = 8
 AETHERYTE_HANDLER = 0x00050008 -- Aetheryte (handler type 5) number 8
+-- EventAction 19: "Attuning", 5 second bar
+ATTUNE_EVENT_ACTION = 19
 
 -- Scene flags retail uses for this quest's cutscenes
 CUTSCENE_FLAGS = 0xF8402EFB
@@ -49,13 +51,11 @@ function onTalk(target, player)
     if sequence == SEQ_ATTUNE_AND_TALK then
         local steps = completed_steps(player)
         if target.object_id == AETHERYTE_LIMSA_PLAZA and steps == 0 then
-            -- Like retail: attune inside a nested aetheryte event, then play the quest's scenes
-            if not player:has_aetheryte(AETHERYTE_ID) then
-                player:unlock_aetheryte(1, AETHERYTE_ID)
-            end
+            -- Like retail: attune inside a nested aetheryte event with the "Attuning" bar,
+            -- then play the quest's scenes (see onEventActionFinished).
+            -- The bar is requested first so it calls this script back, not the nested aetheryte.
+            player:event_action(ATTUNE_EVENT_ACTION)
             player:start_event(AETHERYTE_HANDLER, EVENT_TYPE_NEST, 0)
-            player:send_quest_notice(AETHERYTE_HANDLER, 0, { 0 })
-            player:finish_event()
             return
         elseif target.object_id == NPC_SECOND_STEP and steps == 1 then
             player:play_scene(4, HIDE_HOTBAR, {})
@@ -83,6 +83,15 @@ function onTalk(target, player)
 
     -- Show the quest prompt
     player:play_scene(0, HIDE_HOTBAR, {})
+end
+
+function onEventActionFinished(player)
+    -- The "Attuning" bar finished: attune, then end the nested aetheryte event (onNestedEventFinished follows)
+    if not player:has_aetheryte(AETHERYTE_ID) then
+        player:unlock_aetheryte(1, AETHERYTE_ID)
+    end
+    player:send_quest_notice(AETHERYTE_HANDLER, 0, { 0 })
+    player:finish_event()
 end
 
 function onNestedEventFinished(handler, results, player)

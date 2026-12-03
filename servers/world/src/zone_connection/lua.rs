@@ -572,12 +572,15 @@ impl ZoneConnection {
                         tracing::warn!("Unknown EventAction {id}, skipping the interaction bar");
                         continue;
                     };
-                    let Some(target) = events.last().map(|event| event.1.actor_id) else {
+                    let Some((target, handler_id)) =
+                        events.last().map(|event| (event.1.actor_id, event.1.id))
+                    else {
                         tracing::warn!("EventAction {id} requested without an event");
                         continue;
                     };
 
                     let actor_id = self.player_data.character.actor_id;
+                    self.pending_event_action = Some((*id, target, handler_id));
                     self.actor_control_target(
                         actor_id,
                         target,

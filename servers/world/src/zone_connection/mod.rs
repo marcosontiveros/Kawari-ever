@@ -189,6 +189,8 @@ pub struct ZoneConnection {
     pub is_trading: bool,
     /// Current dye action information.
     pub dyeing_information: Option<DyeInformation>,
+    /// The EventAction (interaction bar) in progress: its id, its target and the event that started it.
+    pub pending_event_action: Option<(u32, kawari::common::ObjectTypeId, HandlerId)>,
     /// Temporary data for marketboard requests.
     pub marketboard_request_item_id: u32,
     /// Temporary data for the spectator debug command.

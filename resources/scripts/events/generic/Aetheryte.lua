@@ -8,16 +8,26 @@ SCENE_HAVE_AETHERNET_ACCESS = 00003 -- "you have aethernet access" message and v
 SCENE_00100                 = 00100 -- "According to the message engraved in the base, special permission is required to use this aetheryte." (Eulmore-specific)
 SCENE_00200                 = 00200 -- "The aetheryte has ceased functioning." (Eulmore-specific)
 
+-- EventAction 19: "Attuning", 5 second bar
+ATTUNE_EVENT_ACTION = 19
+
 function aetheryteId()
     return EVENT_ID & 0xFFFF
 end
 
 function onTalk(target, player)
     if not player:has_aetheryte(aetheryteId()) then
-        -- TODO: play attunement animation
-        player:unlock_aetheryte(1, aetheryteId())
+        -- Attune with the "Attuning" bar first, the menu shows up afterwards (onEventActionFinished)
+        -- TODO: check this against a retail capture, so far only the nested attune in Close to Home is captured
+        player:event_action(ATTUNE_EVENT_ACTION)
+        return
     end
 
+    player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {0})
+end
+
+function onEventActionFinished(player)
+    player:unlock_aetheryte(1, aetheryteId())
     player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {0})
 end
 

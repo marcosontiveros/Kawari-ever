@@ -27,8 +27,8 @@ LOWER_DECKS_POP_RANGE = 4161445
 -- Retail uses the same flags for all of these
 TOUR_SCENE_FLAGS = HIDE_HOTBAR | NO_DEFAULT_CAMERA
 
--- EventAction 1: "Interacting", kneeling animation, 2 second bar
-PICK_UP_EVENT_ACTION = 1
+-- EventAction 14: "Interacting", kneeling animation, 2 second bar (from the retail capture)
+PICK_UP_EVENT_ACTION = 14
 
 -- Their layout ids (0x3E4A27 to 0x3E4A2C), in the same order
 FIRST_HERB_LAYOUT_ID = 0x3E4A27

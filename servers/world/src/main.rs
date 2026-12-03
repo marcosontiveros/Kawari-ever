@@ -188,6 +188,7 @@ async fn initial_setup(
                     offered_teleport: None,
                     is_trading: false,
                     dyeing_information: None,
+                    pending_event_action: None,
                     marketboard_request_item_id: 0,
                     hide_spectator_ui: false,
                     initial_login: true,
@@ -4187,7 +4188,12 @@ async fn process_server_msg(
                 connection.event_finish(events).await;
             }
             FromServer::EventActionFinished => {
-                if let Some(event) = events.last() {
+                let Some((id, target, handler_id)) = connection.pending_event_action.take() else {
+                    return;
+                };
+
+                // Call back the event that started it, which isn't always the last one (nested events)
+                if let Some(event) = events.iter().rev().find(|event| event.1.id == handler_id) {
                     event.0.on_event_action_finished(&event.1, lua_player).await;
                 }
 
@@ -4196,6 +4202,16 @@ async fn process_server_msg(
                     connection.process_lua_player(lua_player, events).await;
                 }
                 lua_player.player_data = connection.player_data.clone();
+
+                // Like retail, end the bar right after the next scene
+                let actor_id = connection.player_data.character.actor_id;
+                connection
+                    .actor_control_target(
+                        actor_id,
+                        target,
+                        ActorControlCategory::EventAction { unk1: 0, id },
+                    )
+                    .await;
             }
             FromServer::FishBite => {
                 let handler_id = HandlerId::new(HandlerType::Fishing, 1).0;
