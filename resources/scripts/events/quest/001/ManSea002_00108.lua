@@ -28,6 +28,8 @@ AETHERYTE_ID = 8
 AETHERYTE_HANDLER = 0x00050008 -- Aetheryte (handler type 5) number 8
 -- EventAction 19: "Attuning", 5 second bar
 ATTUNE_EVENT_ACTION = 19
+-- UnlockLink of the Return general action, learned when attuning here (the cutscene says so)
+UNLOCK_RETURN = 1
 
 -- Scene flags retail uses for this quest's cutscenes
 CUTSCENE_FLAGS = 0xF8402EFB
@@ -90,6 +92,8 @@ function onEventActionFinished(player)
     if not player:has_aetheryte(AETHERYTE_ID) then
         player:unlock_aetheryte(1, AETHERYTE_ID)
     end
+    -- TODO: check the exact moment against a retail capture
+    player:unlock(UNLOCK_RETURN)
     player:send_quest_notice(AETHERYTE_HANDLER, 0, { 0 })
     player:finish_event()
 end
