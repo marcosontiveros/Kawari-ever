@@ -92,8 +92,6 @@ function onEventActionFinished(player)
     if not player:has_aetheryte(AETHERYTE_ID) then
         player:unlock_aetheryte(1, AETHERYTE_ID)
     end
-    -- TODO: check the exact moment against a retail capture
-    player:unlock(UNLOCK_RETURN)
     player:send_quest_notice(AETHERYTE_HANDLER, 0, { 0 })
     player:finish_event()
 end
@@ -121,6 +119,8 @@ function onReturn(scene, results, player)
         player:play_scene(3, CUTSCENE_FLAGS, {})
         return
     elseif scene == 3 then
+        -- Like retail: Return is unlocked once the attune cutscene ends
+        player:unlock(UNLOCK_RETURN)
         player:send_quest_notice(EVENT_ID, 0, {})
         player:set_quest_variables(EVENT_ID, VARIABLES_AFTER_AETHERYTE)
     elseif scene == 5 then
