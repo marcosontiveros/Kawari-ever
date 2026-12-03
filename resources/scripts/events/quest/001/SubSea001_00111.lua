@@ -2,7 +2,8 @@
 -- Everything here follows a retail capture:
 --   scene 0 + 1: accept it from the first NPC (sequence 1)
 --   scene 2: the second NPC takes you out of the opening area to Limsa Lominsa Lower Decks (sequence 2)
---   scenes 3-14: pick up the 6 Peculiar Herbs (EOBJECT0-5), two scenes each (sequence 255 after the sixth)
+--   scenes 3-14: pick up the 6 Peculiar Herbs (EOBJECT0-5), two scenes each (sequence 255 after the sixth).
+--     Retail waits ~2.3s between the two scenes: that's the kneeling "Interacting" bar (EventAction).
 --   scene 16 + 17: report back to complete it
 
 NPC_GIVER = 0x3E97B9 -- Niniya
@@ -25,6 +26,9 @@ LOWER_DECKS_POP_RANGE = 4161445
 
 -- Retail uses the same flags for all of these
 TOUR_SCENE_FLAGS = HIDE_HOTBAR | NO_DEFAULT_CAMERA
+
+-- EventAction 1: "Interacting", kneeling animation, 2 second bar
+PICK_UP_EVENT_ACTION = 1
 
 -- Their layout ids (0x3E4A27 to 0x3E4A2C), in the same order
 FIRST_HERB_LAYOUT_ID = 0x3E4A27
@@ -104,7 +108,9 @@ function onReturn(scene, results, player)
     if scene >= 3 and scene <= 14 then
         local index = (scene - 3) // 2
         if scene % 2 == 1 then
-            player:play_scene(scene + 1, TOUR_SCENE_FLAGS, {})
+            -- Kneel down with the interaction bar, the second scene plays once it's done
+            pending_herb_scene = scene + 1
+            player:event_action(PICK_UP_EVENT_ACTION)
             return
         end
 
@@ -120,6 +126,17 @@ function onReturn(scene, results, player)
             variables[2] = spoken * 16
             player:set_quest_variables(EVENT_ID, variables)
         end
+    end
+
+    player:finish_event()
+end
+
+function onEventActionFinished(player)
+    if pending_herb_scene ~= nil then
+        local scene = pending_herb_scene
+        pending_herb_scene = nil
+        player:play_scene(scene, TOUR_SCENE_FLAGS, {})
+        return
     end
 
     player:finish_event()

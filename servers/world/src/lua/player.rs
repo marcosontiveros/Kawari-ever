@@ -496,6 +496,10 @@ impl LuaPlayer {
         });
     }
 
+    fn event_action(&mut self, id: u32) {
+        self.queued_tasks.push(LuaTask::EventAction { id });
+    }
+
     fn cancel_quest(&mut self, id: u32) {
         self.queued_tasks.push(LuaTask::CancelQuest { id });
     }
@@ -1061,6 +1065,10 @@ impl UserData for LuaPlayer {
                 Ok(())
             },
         );
+        methods.add_method_mut("event_action", |_, this, id: u32| {
+            this.event_action(id);
+            Ok(())
+        });
         methods.add_method_mut("cancel_quest", |_, this, quest_id: u32| {
             this.cancel_quest(quest_id);
             Ok(())

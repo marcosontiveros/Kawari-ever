@@ -166,6 +166,10 @@ pub enum LuaTask {
         id: u32,
         variables: [u8; 6],
     },
+    /// Shows the interaction bar for the current event's target, then calls onEventActionFinished.
+    EventAction {
+        id: u32,
+    },
     QuestNotice {
         id: u32,
         notice_id: u8,

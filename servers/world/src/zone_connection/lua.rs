@@ -563,6 +563,35 @@ impl ZoneConnection {
                 LuaTask::QuestVariables { id, variables } => {
                     self.set_quest_variables(*id, *variables).await;
                 }
+                LuaTask::EventAction { id } => {
+                    let cast_time = {
+                        let game_data = self.game_data.lock();
+                        game_data.get_event_action_cast_time(*id)
+                    };
+                    let Some(cast_time) = cast_time else {
+                        tracing::warn!("Unknown EventAction {id}, skipping the interaction bar");
+                        continue;
+                    };
+                    let Some(target) = events.last().map(|event| event.1.actor_id) else {
+                        tracing::warn!("EventAction {id} requested without an event");
+                        continue;
+                    };
+
+                    let actor_id = self.player_data.character.actor_id;
+                    self.actor_control_target(
+                        actor_id,
+                        target,
+                        ActorControlCategory::EventAction { unk1: 1, id: *id },
+                    )
+                    .await;
+                    self.handle
+                        .send(ToServer::EventActionTimer(
+                            self.id,
+                            actor_id,
+                            std::time::Duration::from_secs(cast_time as u64),
+                        ))
+                        .await;
+                }
                 LuaTask::QuestNotice {
                     id,
                     notice_id,

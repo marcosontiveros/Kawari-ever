@@ -4186,6 +4186,17 @@ async fn process_server_msg(
             FromServer::FinishEvent => {
                 connection.event_finish(events).await;
             }
+            FromServer::EventActionFinished => {
+                if let Some(event) = events.last() {
+                    event.0.on_event_action_finished(&event.1, lua_player).await;
+                }
+
+                lua_player.queued_tasks.append(&mut connection.queued_tasks);
+                if connection.process_lua_player(lua_player, events).await {
+                    connection.process_lua_player(lua_player, events).await;
+                }
+                lua_player.player_data = connection.player_data.clone();
+            }
             FromServer::FishBite => {
                 let handler_id = HandlerId::new(HandlerType::Fishing, 1).0;
 

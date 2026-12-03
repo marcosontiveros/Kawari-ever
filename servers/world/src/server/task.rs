@@ -33,6 +33,8 @@ pub enum QueuedTaskData {
     CastEventAction { target: ObjectId },
     /// Make a fish bite.
     FishBite,
+    /// A player's EventAction (interaction bar) in a quest finished.
+    PlayerEventActionFinished,
     /// Seal a boss wall.
     SealBossWall { id: u32, place_name: u32 },
     /// Generically send a packet segment, only used for `do_change_zone`. Don't abuse this as a generic task, you almost certainly want to create a new variant.
@@ -59,6 +61,7 @@ impl QueuedTaskData {
             Self::DeadDespawn { .. } => "task DeadDespawn",
             Self::CastEventAction { .. } => "task CastEventAction",
             Self::FishBite { .. } => "task FishBite",
+            Self::PlayerEventActionFinished => "task PlayerEventActionFinished",
             Self::SealBossWall { .. } => "task SealBossWall",
             Self::PacketSegment { .. } => "task PacketSegment",
             Self::WarpToPopRange { .. } => "task WarpToPopRange",

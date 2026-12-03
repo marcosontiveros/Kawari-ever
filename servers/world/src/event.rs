@@ -90,6 +90,9 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
     ) {
     }
 
+    /// When the EventAction (interaction bar) started with `player:event_action` finishes.
+    async fn on_event_action_finished(&self, event: &Event, player: &mut LuaPlayer) {}
+
     /// Condition to set (or unset) for this handler.
     fn condition(&self) -> Condition {
         Condition::OccupiedInQuestEvent

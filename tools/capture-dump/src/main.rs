@@ -617,6 +617,30 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
             read_u16(data, 4)?,
             read_u32(data, 12)?
         ),
+        // Category 3 is EventAction: the interaction bar (picking up quest items, etc.)
+        (true, "ActorControl" | "ActorControlSelf" | "ActorControlTarget")
+            if read_u32(data, 0)? == 3 =>
+        {
+            let target = if name == "ActorControlTarget" {
+                format!(" target {:08X}", read_u32(data, 24)?)
+            } else {
+                String::new()
+            };
+            format!(
+                "S EventAction   {name} actor {:08X} start {} id {}{target}",
+                packet.source_actor,
+                read_u32(data, 4)?,
+                read_u32(data, 8)?
+            )
+        }
+        (true, "ActorCast") => format!(
+            "S ActorCast     actor {:08X} action {} type {} cast time {:.2}s target {:08X}",
+            packet.source_actor,
+            read_u32(data, 4)?,
+            data.get(2)?,
+            read_f32(data, 8)?,
+            read_u32(data, 12)?
+        ),
         (true, "AcceptQuest") => format!("S AcceptQuest   quest {}", read_u32(data, 0)?),
         (true, "FinishQuest") => format!("S FinishQuest   quest {}", read_u32(data, 0)?),
         (true, "QuestNotice") => format!(

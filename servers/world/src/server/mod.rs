@@ -2194,6 +2194,19 @@ pub async fn server_main_loop(
                         QueuedTaskData::FishBite,
                     );
                 }
+                ToServer::EventActionTimer(from_client_id, from_actor_id, duration) => {
+                    let mut data = data.lock();
+                    let Some(instance) = data.find_actor_instance_mut(from_actor_id) else {
+                        continue;
+                    };
+
+                    instance.insert_task(
+                        from_client_id,
+                        from_actor_id,
+                        duration,
+                        QueuedTaskData::PlayerEventActionFinished,
+                    );
+                }
                 ToServer::ReloadScripts => {
                     let mut lua = lua.lock();
                     if let Err(err) = lua.init(game_data.clone(), database.clone()) {
@@ -2556,6 +2569,14 @@ fn run_server_tick(
                     {
                         director.event_action_cast(task.from_actor_id, *target);
                     }
+                }
+                QueuedTaskData::PlayerEventActionFinished => {
+                    let mut network = network.lock();
+                    network.send_to(
+                        task.from_id,
+                        FromServer::EventActionFinished,
+                        DestinationNetwork::ZoneClients,
+                    );
                 }
                 QueuedTaskData::FishBite => {
                     let mut network = network.lock();

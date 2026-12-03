@@ -20,6 +20,7 @@ use icarus::ENpcBase::ENpcBaseSheet;
 use icarus::EObj::EObjSheet;
 use icarus::Emote::EmoteSheet;
 use icarus::EquipSlotCategory::EquipSlotCategorySheet;
+use icarus::EventAction::EventActionSheet;
 use icarus::EventItem::EventItemSheet;
 use icarus::Fate::FateSheet;
 use icarus::FateProgressUI::FateProgressUISheet;
@@ -101,6 +102,8 @@ pub struct GameData {
     pub eobj_sheet: EObjSheet,
     /// Key items (quest items) live here instead of the Item sheet.
     pub event_item_sheet: EventItemSheet,
+    /// Interaction bars (picking up quest items, etc.)
+    pub event_action_sheet: EventActionSheet,
     pub switch_talk_sheet: SwitchTalkVariationSheet,
     pub param_grow_sheet: ParamGrowSheet,
     pub bnpc_base_sheet: BNpcBaseSheet,
@@ -345,6 +348,7 @@ impl GameData {
         load_sheet!(TribeSheet, tribe_sheet);
         load_sheet!(EObjSheet, eobj_sheet);
         load_sheet!(EventItemSheet, event_item_sheet);
+        load_sheet!(EventActionSheet, event_action_sheet);
         load_sheet!(SwitchTalkVariationSheet, switch_talk_sheet);
         load_sheet!(ParamGrowSheet, param_grow_sheet);
         load_sheet!(BNpcBaseSheet, bnpc_base_sheet);
@@ -518,6 +522,11 @@ impl GameData {
         }
 
         None
+    }
+
+    /// Cast time in seconds of an EventAction (the interaction bar), if it exists.
+    pub fn get_event_action_cast_time(&self, id: u32) -> Option<u8> {
+        self.event_action_sheet.row(id).map(|row| row.CastTime)
     }
 
     /// Gets the primary model ID for a given item ID.

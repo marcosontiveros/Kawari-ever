@@ -192,6 +192,8 @@ pub enum FromServer {
     FinishEvent,
     /// When a fish bites.
     FishBite,
+    /// The EventAction (interaction bar) of the current event finished.
+    EventActionFinished,
     /// Inform the client that another player has dismounted.
     ActorDismounted(ObjectId),
     /// Inform the client of the whereabouts of their party members.
@@ -422,6 +424,8 @@ pub enum ToServer {
     GimmickAccessor(u32, ObjectId, ObjectId, Vec<i32>),
     /// The client begins fishing.
     Fish(ClientId, ObjectId),
+    /// Calls back the client's current event once its EventAction (interaction bar) finishes.
+    EventActionTimer(ClientId, ObjectId, std::time::Duration),
     /// Warp to a specified pop range in a new territory.
     WarpPopRange(ObjectId, u16, u32),
     /// Request the global server state to reload its Lua state.
