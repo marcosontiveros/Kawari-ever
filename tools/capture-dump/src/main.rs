@@ -37,7 +37,10 @@ Options:
   --actor <id>        Only packets sent by or about this actor (hexadecimal, as printed, e.g. 40003FB4).
                       Can be given several times.
   --opcodes <file>    Path to Kawari's opcodes.yml, for packet names
-                      (default: resources/data/opcodes.yml).";
+                      (default: resources/data/opcodes.yml).
+  --all               events mode: also print the other small server packets (64 bytes or less) in hex,
+                      to find what retail sends. Use it with --from/--to around the moment you care about.
+                      Packets that may carry names or chat text are skipped.";
 
 /// Protocol values from the capture file's protobuf schema.
 const PROTOCOL_ZONE: u64 = 1;
@@ -80,6 +83,8 @@ struct Options {
     opcodes_path: String,
     /// If not empty, only packets whose source or target actor is one of these.
     actors: Vec<u32>,
+    /// events mode: also print the undecoded small server packets in hex.
+    all: bool,
 }
 
 fn main() {
@@ -134,10 +139,18 @@ fn main() {
             {
                 continue;
             }
-            let Some(name) = names.get(&(packet.from_server, packet.opcode)) else {
-                continue;
-            };
-            if let Some(line) = describe_event_packet(packet, &name.name) {
+            let name = names
+                .get(&(packet.from_server, packet.opcode))
+                .map(|name| name.name.as_str());
+            let line = name
+                .and_then(|name| describe_event_packet(packet, name))
+                .or_else(|| {
+                    options
+                        .all
+                        .then(|| describe_raw_packet(packet, name))
+                        .flatten()
+                });
+            if let Some(line) = line {
                 println!(
                     "{} {line}",
                     format_time(packet.timestamp_ms, options.utc_offset_hours)
@@ -239,6 +252,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
     let mut utc_offset_hours = 0;
     let mut opcodes_path = "resources/data/opcodes.yml".to_string();
     let mut actors = Vec::new();
+    let mut all = false;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -252,6 +266,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
                     .map_err(|_| "--utc-offset must be a whole number of hours")?
             }
             "--opcodes" => opcodes_path = args.next().ok_or("--opcodes needs a path")?,
+            "--all" => all = true,
             "--actor" => {
                 let value = args.next().ok_or("--actor needs an actor id")?;
                 let value = value.trim_start_matches("0x").trim_start_matches("0X");
@@ -294,6 +309,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
         utc_offset_hours,
         opcodes_path,
         actors,
+        all,
     })
 }
 
@@ -641,6 +657,24 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
             read_f32(data, 8)?,
             read_u32(data, 12)?
         ),
+        (true, name) if name.starts_with("EventLogMessage") => {
+            let count = (*data.get(8)? as usize).min(8);
+            format!(
+                "S LogMessage    {} message {} params {}",
+                format_handler(read_u32(data, 0)?),
+                read_u32(data, 4)?,
+                read_params(data, 12, count)
+            )
+        }
+        (true, "ActorControlSelf") => format!(
+            "S ActorControlSelf actor {:08X} category {} params {} {} {} {}",
+            packet.source_actor,
+            read_u32(data, 0)?,
+            read_u32(data, 4)?,
+            read_u32(data, 8)?,
+            read_u32(data, 12)?,
+            read_u32(data, 16)?
+        ),
         (true, "AcceptQuest") => format!("S AcceptQuest   quest {}", read_u32(data, 0)?),
         (true, "FinishQuest") => format!("S FinishQuest   quest {}", read_u32(data, 0)?),
         (true, "QuestNotice") => format!(
@@ -687,6 +721,40 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
         _ => return None,
     };
     Some(line)
+}
+
+/// A small server packet in hex, for `events --all`. Skips anything that may carry names or chat text.
+fn describe_raw_packet(packet: &Packet, name: Option<&str>) -> Option<String> {
+    if !packet.from_server || packet.data.len() > 64 {
+        return None;
+    }
+    if let Some(name) = name {
+        let lower = name.to_lowercase();
+        if [
+            "chat",
+            "spawn",
+            "name",
+            "party",
+            "linkshell",
+            "friend",
+            "social",
+            "mail",
+            "search",
+        ]
+        .iter()
+        .any(|word| lower.contains(word))
+        {
+            return None;
+        }
+    }
+    let hex: Vec<String> = packet.data.iter().map(|x| format!("{x:02X}")).collect();
+    Some(format!(
+        "S {:<14} opcode {} actor {:08X} data {}",
+        name.unwrap_or("?"),
+        packet.opcode,
+        packet.source_actor,
+        hex.join(" ")
+    ))
 }
 
 /// What the capture shows for one opcode in one direction.
