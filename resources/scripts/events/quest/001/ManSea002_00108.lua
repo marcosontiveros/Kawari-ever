@@ -10,9 +10,10 @@
 -- scene 7: report back to complete the quest (yields the completion prompt)
 
 QUEST_ID = 108 -- Already-adjusted quest id, as expected by has_quest()
--- This quest's Excel data has no TERRITORYTYPE0, so fall back to the real zone.
--- 128 = Limsa Lominsa Upper Decks (s1t1)
-FALLBACK_TERRITORY = 128
+-- This quest's Excel data has no TERRITORYTYPE0. In retail accepting it moves you to territory 181,
+-- the opening version of Limsa Lominsa, where the opening event still keeps you inside the starting
+-- area. Quest 111 (Quest_00111.lua) is what takes you out to Limsa Lominsa Lower Decks.
+FALLBACK_TERRITORY = 181
 
 SEQ_ATTUNE_AND_TALK = 1
 SEQ_FINISH = 255
@@ -99,7 +100,7 @@ function onReturn(scene, results, player)
         local old_position = player.position
         local old_rotation = player.rotation
 
-        -- Just like in retail, "seamlessly" transition them to the real zone:
+        -- Just like in retail, "seamlessly" transition them to the opening version of Limsa Lominsa:
         local destination = TERRITORYTYPE0 or FALLBACK_TERRITORY
         player:change_territory(destination, { x = old_position.x, y = old_position.y, z = old_position.z }, old_rotation)
 

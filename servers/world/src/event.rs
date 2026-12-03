@@ -170,7 +170,24 @@ pub fn dispatch_event(
             };
 
             let script_folder = folder_from_script_id(script_id);
-            let script_path = format!("events/quest/{script_folder}/{script_name}.lua");
+            let mut script_path = format!("events/quest/{script_folder}/{script_name}.lua");
+
+            // If there's no script with the quest's internal name, accept any script in the same folder
+            // ending in its id (like "SomeName_00111.lua"), for quests whose internal name we don't know.
+            let config = kawari::config::get_config();
+            if !std::fs::exists(config.filesystem.locate_script_file(&script_path)).unwrap_or(false)
+                && let Some(found) = find_script_by_id(
+                    &config
+                        .filesystem
+                        .locate_script_file(&format!("events/quest/{script_folder}")),
+                    script_id,
+                )
+            {
+                tracing::info!(
+                    "Using {found} for quest {script_name}, as there's no script with that name"
+                );
+                script_path = format!("events/quest/{script_folder}/{found}");
+            }
 
             generic_lua_event(&script_path)
         }
@@ -306,4 +323,14 @@ mod tests {
     fn test_folder_from_script_id() {
         assert_eq!(folder_from_script_id(327), "003");
     }
+}
+
+/// Finds a script in `directory` whose name ends in the given id, like "SomeName_00111.lua".
+fn find_script_by_id(directory: &str, script_id: u32) -> Option<String> {
+    let suffix = format!("_{script_id:05}.lua");
+    std::fs::read_dir(directory)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .find(|name| name.ends_with(&suffix))
 }
