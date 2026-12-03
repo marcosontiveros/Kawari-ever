@@ -24,8 +24,8 @@ Usage:
       damage, HP changes, and your class/level. No names or account details are printed.
   kawari-capture-dump <capture.cfcap> events [options]
       Prints the event and quest flow already decoded: talking to NPCs, events starting and
-      finishing, scenes and their parameters, the client's answers, and quests being accepted,
-      updated (sequence and variables) and finished. No names or account details are printed.
+      finishing, scenes and their parameters, the client's answers, quests being accepted,
+      updated (sequence and variables) and finished, and zone changes. No names or account details are printed.
   kawari-capture-dump <capture.cfcap> check [options]
       Compares every opcode in the capture with Kawari's opcodes.yml: whether Kawari knows it,
       and whether the packet size matches. Only prints opcodes, names and sizes, no contents.
@@ -611,6 +611,12 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
                 variables.join(" ")
             )
         }
+        (true, "ZoneInit") => format!(
+            "S ZoneInit      territory {} instance {} pop range {}",
+            read_u16(data, 2)?,
+            read_u16(data, 4)?,
+            read_u32(data, 12)?
+        ),
         (true, "AcceptQuest") => format!("S AcceptQuest   quest {}", read_u32(data, 0)?),
         (true, "FinishQuest") => format!("S FinishQuest   quest {}", read_u32(data, 0)?),
         (true, "QuestNotice") => format!(
