@@ -5,9 +5,9 @@
 --   scenes 3-14: pick up the 6 Peculiar Herbs (EOBJECT0-5), two scenes each (sequence 255 after the sixth)
 --   scene 16 + 17: report back to complete it
 
-NPC_GIVER = 4102073      -- 0x3E97B9, Niniya
-NPC_TAKES_YOU_OUT = 2367400 -- 0x241FA8
-NPC_REPORT = 4093622     -- 0x3E16B6
+NPC_GIVER = 0x3E97B9 -- Niniya
+NPC_TAKES_YOU_OUT = 0x241FA8
+NPC_REPORT = 0x3E16B6
 -- The 6 Peculiar Herbs are event objects EOBJECT0 to EOBJECT5 (consecutive base ids).
 -- The Nth one plays scenes 3 + 2N and 4 + 2N.
 FIRST_HERB = EOBJECT0 or 2001563
@@ -26,8 +26,8 @@ LOWER_DECKS_POP_RANGE = 4161445
 -- Retail uses the same flags for all of these
 TOUR_SCENE_FLAGS = HIDE_HOTBAR | NO_DEFAULT_CAMERA
 
--- Their layout ids in retail (0x3E4A27 to 0x3E4A2C), in the same order
-FIRST_HERB_LAYOUT_ID = 4106791
+-- Their layout ids (0x3E4A27 to 0x3E4A2C), in the same order
+FIRST_HERB_LAYOUT_ID = 0x3E4A27
 
 -- Which herb this is, from the event object's base id, or else from its layout id
 local function herb_index(target)
