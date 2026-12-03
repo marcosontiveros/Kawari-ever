@@ -21,6 +21,9 @@ SEQ_FINISH = 255
 
 KILLS_NEEDED = 3
 
+-- Retail plays Wyrnzoen's conversation (scene 3) as a cutscene with these flags
+CUTSCENE_FLAGS = 0xF8482EFB
+
 -- ENEMY0..2 come from the quest's Excel data: Wharf Rat (347), Lost Lamb (338), Little Ladybug (49).
 -- Each kill counter lives in a 4-bit half of the quest variables, like in Sapphire:
 --   ENEMY0 -> UI8AL (low half of variable A)
@@ -67,7 +70,7 @@ function onTalk(target, player)
         player:play_scene(0, HIDE_HOTBAR, {})
     elseif target.object_id == ENPC_WYRNZOEN then
         if sequence == SEQ_SPEAK_WITH_WYRNZOEN then
-            player:play_scene(3, HIDE_HOTBAR, {})
+            player:play_scene(3, CUTSCENE_FLAGS, {})
         elseif sequence == SEQ_FINISH then
             player:play_scene(4, HIDE_HOTBAR, {})
         else
@@ -96,6 +99,8 @@ function onYield(scene, id, results, player)
 
     if scene == 3 then
         if results[1] == 1 then
+            -- Like retail: the "Speak with the axe master" objective is done, then the kills start
+            player:send_quest_notice(EVENT_ID, 0, {})
             player:quest_sequence(EVENT_ID, SEQ_SLAY_ENEMIES)
         else
             player:play_scene(2, HIDE_HOTBAR, {})
