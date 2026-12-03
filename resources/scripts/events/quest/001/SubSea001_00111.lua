@@ -74,10 +74,6 @@ function onTalk(target, player)
         return
     end
 
-    -- TODO: remove this once the quest works, it helps finding out why a talk wasn't recognized
-    player:send_message(string.format(
-        "[Making a Name] Nothing to do: sequence %s, target %s, base id %s",
-        tostring(sequence), tostring(target.object_id), tostring(BASE_ID)))
     player:finish_event()
 end
 

@@ -4,7 +4,7 @@ use crate::{
     Event, ItemInfoQuery, ZoneConnection,
     common::adjust_quest_id,
     event::{EventHandler, dispatch_event},
-    inventory::{Item, Storage},
+    inventory::{CrystalKind, Item, Storage},
     lua::LuaPlayer,
     zone_connection::PersistentQuest,
 };
@@ -107,14 +107,14 @@ impl ZoneConnection {
         let adjusted_id = adjust_quest_id(id);
 
         // Remove it from our internal data model
-        if let Some(index) = self
+        let removed_index = self
             .player_data
             .quest
             .active
             .0
             .iter()
-            .position(|x| x.id == adjusted_id as u16)
-        {
+            .position(|x| x.id == adjusted_id as u16);
+        if let Some(index) = removed_index {
             self.player_data.quest.active.0.remove(index);
         }
 
@@ -157,6 +157,41 @@ impl ZoneConnection {
                 })
                 .collect::<Vec<_>>();
         }
+        // Take away the key items that belonged to this quest, like retail (Making a Name's Peculiar Herbs)
+        {
+            let game_data = self.game_data.lock();
+            for index in 0..self.player_data.inventory.key_items.max_slots() {
+                let slot = self
+                    .player_data
+                    .inventory
+                    .key_items
+                    .get_slot_mut(index as u16);
+                if !slot.is_empty_slot() && game_data.get_key_item_quest(slot.item_id) == Some(id) {
+                    *slot = Item::default();
+                }
+            }
+        }
+
+        // Crystals (like Making a Name's Earth Shards) go to their own container
+        let crystal_rewards;
+        {
+            let mut game_data = self.game_data.lock();
+            crystal_rewards = game_data.get_quest_crystal_rewards(id);
+        }
+        for (item_id, count) in &crystal_rewards {
+            let Some(kind) = CrystalKind::from_repr(*item_id) else {
+                tracing::warn!("Quest reward crystal {item_id} isn't a crystal, skipping it!");
+                continue;
+            };
+            let slot = self.player_data.inventory.crystals.get_item_for_id(kind);
+            slot.item_id = *item_id;
+            slot.quantity = slot.quantity.saturating_add(*count as i32);
+        }
+        if item_rewards.is_empty() {
+            // Otherwise it's sent after adding the items
+            self.send_inventory().await;
+        }
+
         if !item_rewards.is_empty() {
             for item in item_rewards {
                 let item_id = item.item_id;
@@ -173,12 +208,19 @@ impl ZoneConnection {
             self.send_inventory().await;
         }
 
-        // Ensure its updated in the journal or whatever
-        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateQuest {
-            index: 0,
-            quest: ActiveQuest::default(),
-        });
-        self.send_ipc_self(ipc).await;
+        // Clear its journal slot, like retail (it used to always clear slot 0, removing another quest)
+        if let Some(index) = removed_index {
+            let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateQuest {
+                index: index as u8,
+                quest: ActiveQuest::default(),
+            });
+            self.send_ipc_self(ipc).await;
+
+            // The quests after it moved down a slot here, so resend the list to keep the client in sync
+            if index < self.player_data.quest.active.0.len() {
+                self.send_active_quests().await;
+            }
+        }
 
         self.player_data.quest.completed.set(adjusted_id);
 

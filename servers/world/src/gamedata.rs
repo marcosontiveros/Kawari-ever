@@ -524,6 +524,14 @@ impl GameData {
         None
     }
 
+    /// The quest a key item belongs to (its full quest id), if it's a key item tied to a quest.
+    pub fn get_key_item_quest(&self, item_id: u32) -> Option<u32> {
+        self.event_item_sheet
+            .row(item_id)
+            .map(|row| row.Quest)
+            .filter(|quest| *quest != 0)
+    }
+
     /// Cast time in seconds of an EventAction (the interaction bar), if it exists.
     pub fn get_event_action_cast_time(&self, id: u32) -> Option<u8> {
         self.event_action_sheet.row(id).map(|row| row.CastTime)
@@ -1012,6 +1020,21 @@ impl GameData {
         }
 
         rewards
+    }
+
+    /// Returns the crystals (shards, crystals, clusters) a quest rewards, as (item id, count).
+    /// The Quest sheet keeps them apart from the other items.
+    pub fn get_quest_crystal_rewards(&mut self, quest_id: u32) -> Vec<(u32, u32)> {
+        let Some(row) = self.quest_sheet.row(quest_id) else {
+            return Vec::new();
+        };
+
+        row.ItemCatalyst
+            .iter()
+            .zip(row.ItemCountCatalyst.iter())
+            .filter(|(item_id, count)| **item_id != 0 && **count != 0)
+            .map(|(item_id, count)| (*item_id as u32, *count as u32))
+            .collect()
     }
 
     /// Returns the max EXP or the exp "needed to grow" for a given level.
