@@ -1,12 +1,12 @@
--- Quest 111, done in the middle of Close to Home (Limsa Lominsa). Its internal name isn't known yet,
--- so this file is found by its id (see find_script_by_id). Rename it once the name is known.
+-- Quest: Making a Name (Limsa Lominsa), offered by Niniya in the middle of Close to Home.
+-- Its internal name isn't known yet, so this file is found by its id (see find_script_by_id).
 -- Everything here follows a retail capture:
 --   scene 0 + 1: accept it from the first NPC (sequence 1)
 --   scene 2: the second NPC takes you out of the opening area to Limsa Lominsa Lower Decks (sequence 2)
 --   scenes 3-14: speak with 6 NPCs, two scenes each (sequence 255 after the sixth)
 --   scene 16 + 17: report back to complete it
 
-NPC_GIVER = 4102073      -- 0x3E97B9
+NPC_GIVER = 4102073      -- 0x3E97B9, Niniya
 NPC_TAKES_YOU_OUT = 2367400 -- 0x241FA8
 NPC_REPORT = 4093622     -- 0x3E16B6
 -- The 6 NPCs to speak with, in order (0x3E4A27 to 0x3E4A2C). The Nth one plays scenes 3 + 2N and 4 + 2N.

@@ -17,7 +17,7 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 
 - [ ] **PRIORIDAD: cadena inicial de Limsa Lominsa hasta el aetheryte.** Implementada siguiendo la captura de retail (`kawari-capture-dump ... events`); falta validarla en el juego:
   - [ ] Al aceptar *Close to Home* (108) se pasa al territorio 181 (Limsa en su versión inicial), donde el evento de la zona inicial impide salir (escena 10).
-  - [ ] La misión 111 (`Quest_00111.lua`, falta su nombre interno) es la que saca de ahí: el segundo NPC lleva a Lower Decks (129), luego hay que hablar con 6 NPC y volver a informar.
+  - [ ] *Making a Name* (111, de Niniya; `MakingAName_00111.lua`, falta su nombre interno) es la que saca de ahí: el segundo NPC lleva a Lower Decks (129), luego hay que hablar con 6 NPC y volver a informar.
   - [ ] *Close to Home*: sintonizar el aetheryte de la plaza (escenas 2 y 3), hablar con el siguiente NPC (4 y 5), con Blauthota (6) y volver a informar (7).
   - [ ] Fragmentos del aethernet: la primera vez solo sintonizan (escena 3) y el menú sale desde la segunda vez.
   - [ ] *Close to Home* para Arcanist (109): igual que la de Marauder pero con otros NPC; hace falta una captura.
