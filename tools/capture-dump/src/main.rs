@@ -677,11 +677,15 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
         ),
         (true, "AcceptQuest") => format!("S AcceptQuest   quest {}", read_u32(data, 0)?),
         (true, "FinishQuest") => format!("S FinishQuest   quest {}", read_u32(data, 0)?),
-        (true, "QuestNotice") => format!(
-            "S QuestNotice   {} notice {} values {}",
+        (true, "QuestNotice" | "QuestNotice4") => format!(
+            "S {name:<13} {} notice {} values {}",
             format_handler(read_u32(data, 0)?),
             data.get(4)?,
-            read_params(data, 8, (*data.get(5)? as usize).min(2))
+            read_params(
+                data,
+                8,
+                (*data.get(5)? as usize).min(if name == "QuestNotice" { 2 } else { 4 })
+            )
         ),
         (false, "StartTalkEvent") => format!(
             "C StartTalk     {} actor {:08X}",

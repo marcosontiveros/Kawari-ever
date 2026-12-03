@@ -609,6 +609,15 @@ pub enum ServerZoneIpcData {
         /// For kill objectives: current count and total.
         args: [u32; 2],
     },
+    /// The same as `QuestNotice`, with up to 4 values. Retail uses it for quest items,
+    /// for example "Peculiar Herb 1/6" with the item's icon as the third value.
+    QuestNotice4 {
+        handler_id: u32,
+        notice_id: u8,
+        #[brw(pad_after = 2)]
+        num_args: u8,
+        args: [u32; 4],
+    },
     FinishQuest {
         /// Row ID - 65535
         quest_id: u16,

@@ -15,6 +15,10 @@ FIRST_HERB = EOBJECT0 or 2001563
 HERB_COUNT = 6
 -- The key item each herb gives
 PECULIAR_HERB_ITEM = ITEM0 or 2000447
+-- Its icon (EventItem sheet), retail shows it in the "Peculiar Herb 1/6" notice
+PECULIAR_HERB_ICON = 25002
+-- The objective (ToDo) text for picking them up
+NOTICE_HERBS = 1
 
 SEQ_GO_OUTSIDE = 1
 SEQ_TOUR = 2
@@ -114,6 +118,8 @@ function onReturn(scene, results, player)
         variables[6] = variables[6] | herb_bit(index)
         player:add_item(PECULIAR_HERB_ITEM, 1)
         local spoken = variables[1] + 1
+        -- Like retail: the on-screen "Peculiar Herb 1/6" notice with the item's icon
+        player:send_quest_notice(EVENT_ID, NOTICE_HERBS, { spoken, HERB_COUNT, PECULIAR_HERB_ICON })
         if spoken >= HERB_COUNT then
             player:set_quest_variables(EVENT_ID, { 0x00, 0x60, 0x00, 0x00, 0x00, 0x00 })
             player:quest_sequence(EVENT_ID, SEQ_FINISH)

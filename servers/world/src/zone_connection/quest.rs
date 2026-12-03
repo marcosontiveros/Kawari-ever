@@ -344,16 +344,30 @@ impl ZoneConnection {
     /// Shows a quest progress message on screen, such as "Wharf Rat 1/3".
     /// `id` is the quest's full (unadjusted) id, and `args` holds up to two values (for kills: current and total).
     pub async fn send_quest_notice(&mut self, id: u32, notice_id: u8, args: &[u32]) {
-        let mut values = [0u32; 2];
-        for (value, new_value) in values.iter_mut().zip(args) {
-            *value = *new_value;
-        }
-        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::QuestNotice {
-            handler_id: id,
-            notice_id,
-            num_args: args.len().min(2) as u8,
-            args: values,
-        });
+        // Like retail, the bigger packet is only used when there are more than 2 values
+        let ipc = if args.len() > 2 {
+            let mut values = [0u32; 4];
+            for (value, new_value) in values.iter_mut().zip(args) {
+                *value = *new_value;
+            }
+            ServerZoneIpcSegment::new(ServerZoneIpcData::QuestNotice4 {
+                handler_id: id,
+                notice_id,
+                num_args: args.len().min(4) as u8,
+                args: values,
+            })
+        } else {
+            let mut values = [0u32; 2];
+            for (value, new_value) in values.iter_mut().zip(args) {
+                *value = *new_value;
+            }
+            ServerZoneIpcSegment::new(ServerZoneIpcData::QuestNotice {
+                handler_id: id,
+                notice_id,
+                num_args: args.len() as u8,
+                args: values,
+            })
+        };
         self.send_ipc_self(ipc).await;
     }
 

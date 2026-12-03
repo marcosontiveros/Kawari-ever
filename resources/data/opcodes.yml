@@ -359,6 +359,10 @@ ServerZoneIpcType:
   comment: Sent by the server to show a quest progress message on screen, like a kill count.
   opcode: 440
   size: 16
+- name: QuestNotice4
+  comment: Like QuestNotice with up to 4 values, used for quest items (count, total and the item's icon).
+  opcode: 446
+  size: 24
 - name: FinishQuest
   comment: Sent by the server when finshing a quest.
   opcode: 755
