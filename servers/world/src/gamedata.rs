@@ -20,6 +20,7 @@ use icarus::ENpcBase::ENpcBaseSheet;
 use icarus::EObj::EObjSheet;
 use icarus::Emote::EmoteSheet;
 use icarus::EquipSlotCategory::EquipSlotCategorySheet;
+use icarus::EventItem::EventItemSheet;
 use icarus::Fate::FateSheet;
 use icarus::FateProgressUI::FateProgressUISheet;
 use icarus::FateShop::FateShopSheet;
@@ -98,6 +99,8 @@ pub struct GameData {
     pub custom_talk_sheet: CustomTalkSheet,
     pub tribe_sheet: TribeSheet,
     pub eobj_sheet: EObjSheet,
+    /// Key items (quest items) live here instead of the Item sheet.
+    pub event_item_sheet: EventItemSheet,
     pub switch_talk_sheet: SwitchTalkVariationSheet,
     pub param_grow_sheet: ParamGrowSheet,
     pub bnpc_base_sheet: BNpcBaseSheet,
@@ -341,6 +344,7 @@ impl GameData {
         load_sheet!(CustomTalkSheet, custom_talk_sheet);
         load_sheet!(TribeSheet, tribe_sheet);
         load_sheet!(EObjSheet, eobj_sheet);
+        load_sheet!(EventItemSheet, event_item_sheet);
         load_sheet!(SwitchTalkVariationSheet, switch_talk_sheet);
         load_sheet!(ParamGrowSheet, param_grow_sheet);
         load_sheet!(BNpcBaseSheet, bnpc_base_sheet);
@@ -457,6 +461,32 @@ impl GameData {
                         break;
                     }
                 }
+            }
+        }
+
+        // Key items (quest items like Making a Name's Peculiar Herbs) aren't in the Item sheet.
+        if result.is_none() {
+            let event_item = match &query {
+                ItemInfoQuery::ById(id) => self.event_item_sheet.row(*id).map(|row| (*id, row)),
+                ItemInfoQuery::ByName(name) => {
+                    let name = name.to_lowercase();
+                    self.event_item_sheet
+                        .into_iter()
+                        .flatten_subrows()
+                        .find(|(_, row)| {
+                            let row_name = row.Name.to_string().to_lowercase();
+                            !row_name.is_empty() && row_name.contains(&name)
+                        })
+                        .map(|(id, row)| (id, row.clone()))
+                }
+            };
+            if let Some((id, event_item)) = event_item {
+                return Some(ItemRow {
+                    id,
+                    name: event_item.Name.to_string(),
+                    stack_size: (event_item.StackSize as u32).max(1),
+                    ..Default::default()
+                });
             }
         }
 

@@ -51,6 +51,11 @@ impl ZoneConnection {
             self.send_container(container, container_type).await;
         }
 
+        // Key items (quest items) aren't part of the inventory iterator, send them too.
+        let key_items = self.player_data.inventory.key_items.clone();
+        self.send_container(&key_items, ContainerType::KeyItems)
+            .await;
+
         // Inform the client of dummy container states that are not implemented
         for container_type in [
             ContainerType::Mail,
