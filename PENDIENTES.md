@@ -15,7 +15,11 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 
 ## Misiones
 
-- [ ] **PRIORIDAD: terminar la cadena de misiones iniciales de Limsa Lominsa hasta sintonizar el aetheryte.** Ya hay scripts de *Coming to Limsa Lominsa* (`ManSea001_00107`) y *Close to Home* (`ManSea002_00108` para Marauder, `ManSea003_00109` para Arcanist), pero hay que revisar que la cadena completa funcione de principio a fin (cada paso de *Close to Home*: hablar con los NPC, sintonizar el aethernet y el aetheryte) y completar lo que falte. Usar las capturas de retail desde el inicio del juego (`kawari-capture-dump ... find <id de misión>` y `opcode 546 440`) para comprobar secuencias y variables.
+- [ ] **PRIORIDAD: cadena inicial de Limsa Lominsa hasta el aetheryte.** Según la captura de retail (`kawari-capture-dump ... events`):
+  - [ ] *Close to Home* para Marauder (108) ya implementada, por validar: tras aceptarla (secuencia 1) hay que sintonizar el aetheryte de la plaza (escenas 2 y 3), hablar con el siguiente NPC (escenas 4 y 5), hablar con Blauthota (escena 6, pasa a la secuencia 255) y volver a informar (escena 7, termina la misión). Variables y avisos copiados de retail.
+  - [ ] Fragmentos del aethernet: la primera vez solo sintonizan (escena 3) y el menú sale desde la segunda vez, como en retail. Por validar.
+  - [ ] Misión 111 (opcional, se hace en medio): hablar con un NPC (escena 0, acepta; escena 1), con otro (escena 2, secuencia 2), con 6 NPC seguidos (escenas 3-14, la variable A cuenta de 1 a 6, B = A×16 y F va acumulando bits 80, C0, E0, F0, F8; al sexto pasa a secuencia 255 con variables 00 60 00 00 00 00) y con un último NPC (escenas 16 y 17, termina). Falta su nombre interno para crear el script: aparece en el log del servidor (`Failed to load events/quest/001/...`) al hablar con el NPC que la ofrece.
+  - [ ] *Close to Home* para Arcanist (109): igual que la de Marauder pero con otros NPC; hace falta una captura.
 - [ ] **Siguiente misión del Marauder** (`ClsExc050_00313`, id 313) no tiene script. Wyrnzoen la ofrece, pero el servidor la ignora.
 
 ## Combate

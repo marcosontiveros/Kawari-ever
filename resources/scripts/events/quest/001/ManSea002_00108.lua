@@ -3,12 +3,77 @@
 
 -- scene 0: show quest prompt
 -- scene 50: introductory text, played after accepting
+-- The rest follows a retail capture, all in sequence 1:
+-- scene 2 + 3: at the Limsa Lominsa aetheryte, after attuning to it (cutscene)
+-- scene 4 + 5: speak with the next NPC (scene 4 yields, scene 5 is a cutscene)
+-- scene 6: speak with Blauthota at the Marauders' Guild, moves to sequence 255
+-- scene 7: report back to complete the quest (yields the completion prompt)
 
 QUEST_ID = 108 -- Already-adjusted quest id, as expected by has_quest()
 -- This quest's Excel data has no TERRITORYTYPE0, so fall back to the real zone.
 -- 128 = Limsa Lominsa Upper Decks (s1t1)
 FALLBACK_TERRITORY = 128
+
+SEQ_ATTUNE_AND_TALK = 1
+SEQ_FINISH = 255
+
+-- Layout ids of the NPCs/objects involved, from a retail capture
+AETHERYTE_LIMSA_PLAZA = 3693860 -- 0x385D24
+NPC_SECOND_STEP = 2093197       -- 0x1FF08D
+NPC_BLAUTHOTA = 1673096         -- 0x198788
+NPC_REPORT = 1673081            -- 0x198779
+
+AETHERYTE_ID = 8
+AETHERYTE_HANDLER = 0x00050008 -- Aetheryte (handler type 5) number 8
+
+-- Scene flags retail uses for this quest's cutscenes
+CUTSCENE_FLAGS = 0xF8402EFB
+
+-- Quest variables after each step, exactly as retail sends them.
+-- The high half of the first variable counts the completed steps.
+VARIABLES_AFTER_AETHERYTE = { 0x10, 0x01, 0x10, 0x00, 0x00, 0x80 }
+VARIABLES_AFTER_SECOND_STEP = { 0x20, 0x11, 0x00, 0x00, 0x00, 0xC0 }
+
+local function completed_steps(player)
+    local variables = player:get_quest_variables(EVENT_ID)
+    if variables == nil then
+        return 0
+    end
+    return variables[1] // 16
+end
+
 function onTalk(target, player)
+    local sequence = player:get_quest_sequence(EVENT_ID)
+
+    if sequence == SEQ_ATTUNE_AND_TALK then
+        local steps = completed_steps(player)
+        if target.object_id == AETHERYTE_LIMSA_PLAZA and steps == 0 then
+            -- Like retail: attune inside a nested aetheryte event, then play the quest's scenes
+            if not player:has_aetheryte(AETHERYTE_ID) then
+                player:unlock_aetheryte(1, AETHERYTE_ID)
+            end
+            player:start_event(AETHERYTE_HANDLER, EVENT_TYPE_NEST, 0)
+            player:send_quest_notice(AETHERYTE_HANDLER, 0, { 0 })
+            player:finish_event()
+            return
+        elseif target.object_id == NPC_SECOND_STEP and steps == 1 then
+            player:play_scene(4, HIDE_HOTBAR, {})
+            return
+        elseif target.object_id == NPC_BLAUTHOTA and steps == 2 then
+            player:play_scene(6, HIDE_HOTBAR, {})
+            return
+        end
+        player:finish_event()
+        return
+    elseif sequence == SEQ_FINISH then
+        if target.object_id == NPC_REPORT then
+            player:play_scene(7, CUTSCENE_FLAGS, {})
+            return
+        end
+        player:finish_event()
+        return
+    end
+
     -- Already accepted (or completed): don't offer the prompt again
     if player:has_quest(QUEST_ID) then
         player:finish_event()
@@ -19,10 +84,17 @@ function onTalk(target, player)
     player:play_scene(0, HIDE_HOTBAR, {})
 end
 
+function onNestedEventFinished(handler, results, player)
+    -- The aetheryte attunement finished, continue with the quest's scenes
+    player:play_scene(2, HIDE_HOTBAR, {})
+end
+
 function onReturn(scene, results, player)
     if scene == 50 then
         -- Accept the quest, this also matches up with the client-side UI
         player:accept_quest(EVENT_ID)
+        -- In retail the quest starts on sequence 1
+        player:quest_sequence(EVENT_ID, SEQ_ATTUNE_AND_TALK)
 
         local old_position = player.position
         local old_rotation = player.rotation
@@ -30,9 +102,20 @@ function onReturn(scene, results, player)
         -- Just like in retail, "seamlessly" transition them to the real zone:
         local destination = TERRITORYTYPE0 or FALLBACK_TERRITORY
         player:change_territory(destination, { x = old_position.x, y = old_position.y, z = old_position.z }, old_rotation)
-		
-        -- Send a message to remind the player that the rest of the quest won't function
-        player:send_message("Quest accepted. The next steps of this quest are not implemented yet.")
+
+    elseif scene == 2 then
+        player:play_scene(3, CUTSCENE_FLAGS, {})
+        return
+    elseif scene == 3 then
+        player:send_quest_notice(EVENT_ID, 0, {})
+        player:set_quest_variables(EVENT_ID, VARIABLES_AFTER_AETHERYTE)
+    elseif scene == 5 then
+        player:send_quest_notice(EVENT_ID, 1, {})
+        player:set_quest_variables(EVENT_ID, VARIABLES_AFTER_SECOND_STEP)
+    elseif scene == 6 then
+        player:send_quest_notice(EVENT_ID, 2, {})
+        player:set_quest_variables(EVENT_ID, { 0, 0, 0, 0, 0, 0 })
+        player:quest_sequence(EVENT_ID, SEQ_FINISH)
     end
 
     player:finish_event()
@@ -43,6 +126,16 @@ function onYield(scene, id, results, player)
         -- Play the introductory text if accepted (this has to be played from Momodi)
         player:play_scene(50, HIDE_HOTBAR, {})
         return
+    end
+
+    if scene == 4 and results[1] == 1 then
+        player:play_scene(5, CUTSCENE_FLAGS, {})
+        return
+    end
+
+    if scene == 7 and results[1] == 1 then
+        -- results[2] is the optional reward the player picked (if the quest offers any)
+        player:finish_quest(EVENT_ID, results[2])
     end
 
     player:finish_event()

@@ -711,7 +711,8 @@ impl UserData for LuaPlayer {
             |_, this, (scene, scene_flags, params): (u16, u32, Vec<u32>)| {
                 this.play_scene(
                     scene,
-                    SceneFlags::from_bits(scene_flags).unwrap_or_default(),
+                    // Keep bits we don't know a name for, retail cutscenes use some
+                    SceneFlags::from_bits_retain(scene_flags),
                     params,
                 );
                 Ok(())

@@ -14,11 +14,15 @@ end
 
 function onTalk(target, player)
     if not player:has_aetheryte(aetheryteId()) then
-        -- TODO: play attunement animation
+        -- Like retail: the first time only attunes ("you have aethernet access" and its effect),
+        -- the menu shows up from the next time on.
+        -- TODO: retail sends 0 for the first shard and 1 for the second one, the meaning is unknown.
         player:unlock_aetheryte(1, aetheryteId())
+        player:play_scene(SCENE_HAVE_AETHERNET_ACCESS, HIDE_HOTBAR | NO_DEFAULT_CAMERA, {0})
+        return
     end
 
-    player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {0})
+    player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR | NO_DEFAULT_CAMERA, {})
 end
 
 function onReturn(scene, results, player)
