@@ -50,6 +50,7 @@ pub const MAX_LARGE_STORAGE: usize = 50;
 
 #[derive(Debug, Clone, Deserialize, Serialize, AsExpression, FromSqlRow)]
 #[diesel(sql_type = Text)]
+
 pub struct Inventory {
     pub equipped: EquippedStorage,
     pub pages: [GenericStorage<MAX_NORMAL_STORAGE>; 4],
@@ -330,6 +331,30 @@ impl Inventory {
         }
     }
 
+    /// Adds a key item, stacking it with the same key item if there's one.
+    fn add_key_item(
+        key_items: &mut GenericStorage<MAX_NORMAL_STORAGE>,
+        item: Item,
+    ) -> Option<ItemInfo> {
+        let index = key_items
+            .slots
+            .iter()
+            .position(|slot| slot.quantity > 0 && slot.item_id == item.item_id)
+            .or_else(|| key_items.slots.iter().position(|slot| slot.quantity == 0))?;
+
+        let slot = &mut key_items.slots[index];
+        if slot.quantity > 0 {
+            slot.quantity += item.quantity;
+        } else {
+            slot.clone_from(&item);
+        }
+        Some(ItemInfo {
+            slot: index as u16,
+            container: key_items.kind,
+            ..(*slot).into()
+        })
+    }
+
     fn add_in_empty_slot(&mut self, item: Item) -> Option<ItemInfo> {
         for page in &mut self.pages {
             for (slot_index, slot) in page.slots.iter_mut().enumerate() {
@@ -347,6 +372,11 @@ impl Inventory {
     }
 
     pub fn add_in_next_free_slot(&mut self, item: Item) -> Option<ItemInfo> {
+        // Key items (like quest items) have their own container
+        if item.item_id >= KEY_ITEM_FIRST_ID {
+            return Self::add_key_item(&mut self.key_items, item);
+        }
+
         if item.stack_size > 1 {
             for page in &mut self.pages {
                 for (slot_index, slot) in page.slots.iter_mut().enumerate() {
@@ -868,3 +898,6 @@ pub enum DesiredHousingInventoryPages {
     Interior,
     InteriorStoreroom,
 }
+
+/// Item ids from here on are key items (Item sheet rows 2000000 and above).
+const KEY_ITEM_FIRST_ID: u32 = 2_000_000;

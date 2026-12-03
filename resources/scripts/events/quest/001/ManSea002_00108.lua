@@ -12,7 +12,7 @@
 QUEST_ID = 108 -- Already-adjusted quest id, as expected by has_quest()
 -- This quest's Excel data has no TERRITORYTYPE0. In retail accepting it moves you to territory 181,
 -- the opening version of Limsa Lominsa, where the opening event still keeps you inside the starting
--- area. Making a Name (111, MakingAName_00111.lua) is what takes you out to Limsa Lominsa Lower Decks.
+-- area. Making a Name (111, SubSea001_00111.lua) is what takes you out to Limsa Lominsa Lower Decks.
 FALLBACK_TERRITORY = 181
 
 SEQ_ATTUNE_AND_TALK = 1

@@ -1,17 +1,19 @@
 -- Quest: Making a Name (Limsa Lominsa), offered by Niniya in the middle of Close to Home.
--- Its internal name isn't known yet, so this file is found by its id (see find_script_by_id).
 -- Everything here follows a retail capture:
 --   scene 0 + 1: accept it from the first NPC (sequence 1)
 --   scene 2: the second NPC takes you out of the opening area to Limsa Lominsa Lower Decks (sequence 2)
---   scenes 3-14: speak with 6 NPCs, two scenes each (sequence 255 after the sixth)
+--   scenes 3-14: pick up the 6 Peculiar Herbs (EOBJECT0-5), two scenes each (sequence 255 after the sixth)
 --   scene 16 + 17: report back to complete it
 
 NPC_GIVER = 4102073      -- 0x3E97B9, Niniya
 NPC_TAKES_YOU_OUT = 2367400 -- 0x241FA8
 NPC_REPORT = 4093622     -- 0x3E16B6
--- The 6 NPCs to speak with, in order (0x3E4A27 to 0x3E4A2C). The Nth one plays scenes 3 + 2N and 4 + 2N.
-FIRST_TOUR_NPC = 4106791
-TOUR_NPC_COUNT = 6
+-- The 6 Peculiar Herbs are event objects EOBJECT0 to EOBJECT5 (consecutive base ids).
+-- The Nth one plays scenes 3 + 2N and 4 + 2N.
+FIRST_HERB = EOBJECT0 or 2001563
+HERB_COUNT = 6
+-- The key item each herb gives
+PECULIAR_HERB_ITEM = ITEM0 or 2000447
 
 SEQ_GO_OUTSIDE = 1
 SEQ_TOUR = 2
@@ -24,16 +26,20 @@ LOWER_DECKS_POP_RANGE = 4161445
 -- Retail uses the same flags for all of these
 TOUR_SCENE_FLAGS = HIDE_HOTBAR | NO_DEFAULT_CAMERA
 
-local function tour_index(target)
-    local index = target.object_id - FIRST_TOUR_NPC
-    if index >= 0 and index < TOUR_NPC_COUNT then
+-- Which herb this is, from the event object's base id (its actor id differs from retail's)
+local function herb_index()
+    if BASE_ID == nil then
+        return nil
+    end
+    local index = BASE_ID - FIRST_HERB
+    if index >= 0 and index < HERB_COUNT then
         return index
     end
     return nil
 end
 
--- Variables: A = NPCs spoken to, B = A * 16, F = one bit per NPC from the top (0x80 for the first)
-local function tour_bit(index)
+-- Variables: A = herbs picked up, B = A * 16, F = one bit per herb from the top (0x80 for the first)
+local function herb_bit(index)
     return 0x80 >> index
 end
 
@@ -44,9 +50,9 @@ function onTalk(target, player)
         player:play_scene(2, HIDE_HOTBAR, {})
         return
     elseif sequence == SEQ_TOUR then
-        local index = tour_index(target)
+        local index = herb_index()
         local variables = player:get_quest_variables(EVENT_ID)
-        if index ~= nil and (variables[6] & tour_bit(index)) == 0 then
+        if index ~= nil and (variables[6] & herb_bit(index)) == 0 then
             player:play_scene(3 + index * 2, TOUR_SCENE_FLAGS, {})
             return
         end
@@ -84,7 +90,7 @@ function onYield(scene, id, results, player)
 end
 
 function onReturn(scene, results, player)
-    -- Tour NPCs: the first scene leads into the second, and the second one counts the NPC
+    -- Herbs: the first scene leads into the second, and the second one picks it up
     if scene >= 3 and scene <= 14 then
         local index = (scene - 3) // 2
         if scene % 2 == 1 then
@@ -93,9 +99,10 @@ function onReturn(scene, results, player)
         end
 
         local variables = player:get_quest_variables(EVENT_ID)
-        variables[6] = variables[6] | tour_bit(index)
+        variables[6] = variables[6] | herb_bit(index)
+        player:add_item(PECULIAR_HERB_ITEM, 1)
         local spoken = variables[1] + 1
-        if spoken >= TOUR_NPC_COUNT then
+        if spoken >= HERB_COUNT then
             player:set_quest_variables(EVENT_ID, { 0x00, 0x60, 0x00, 0x00, 0x00, 0x00 })
             player:quest_sequence(EVENT_ID, SEQ_FINISH)
         else
