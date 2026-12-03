@@ -26,12 +26,18 @@ LOWER_DECKS_POP_RANGE = 4161445
 -- Retail uses the same flags for all of these
 TOUR_SCENE_FLAGS = HIDE_HOTBAR | NO_DEFAULT_CAMERA
 
--- Which herb this is, from the event object's base id (its actor id differs from retail's)
-local function herb_index()
-    if BASE_ID == nil then
-        return nil
+-- Their layout ids in retail (0x3E4A27 to 0x3E4A2C), in the same order
+FIRST_HERB_LAYOUT_ID = 4106791
+
+-- Which herb this is, from the event object's base id, or else from its layout id
+local function herb_index(target)
+    if BASE_ID ~= nil then
+        local index = BASE_ID - FIRST_HERB
+        if index >= 0 and index < HERB_COUNT then
+            return index
+        end
     end
-    local index = BASE_ID - FIRST_HERB
+    local index = target.object_id - FIRST_HERB_LAYOUT_ID
     if index >= 0 and index < HERB_COUNT then
         return index
     end
@@ -50,7 +56,7 @@ function onTalk(target, player)
         player:play_scene(2, HIDE_HOTBAR, {})
         return
     elseif sequence == SEQ_TOUR then
-        local index = herb_index()
+        local index = herb_index(target)
         local variables = player:get_quest_variables(EVENT_ID)
         if index ~= nil and (variables[6] & herb_bit(index)) == 0 then
             player:play_scene(3 + index * 2, TOUR_SCENE_FLAGS, {})
@@ -64,6 +70,10 @@ function onTalk(target, player)
         return
     end
 
+    -- TODO: remove this once the quest works, it helps finding out why a talk wasn't recognized
+    player:send_message(string.format(
+        "[Making a Name] Nothing to do: sequence %s, target %s, base id %s",
+        tostring(sequence), tostring(target.object_id), tostring(BASE_ID)))
     player:finish_event()
 end
 
