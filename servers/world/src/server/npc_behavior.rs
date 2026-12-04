@@ -323,11 +323,9 @@ pub fn npc_behavior(
             if can_take_action && (*timeline_position % 2) == 0 {
                 // TODO: something worth thinking about is whether to simplify timeline_always_play, and have it always play anyway but skip Action points?
 
-                // NOTE: the "+ 0.5" is a hack to ensure the last timepoint is always counted
                 let timeline_position_seconds = *timeline_position / 2;
-                let real_timeline_position =
-                    timeline_position_seconds as f32 % (timeline.duration() as f32 + 0.5);
-                for timepoint in timeline.points_at(real_timeline_position as i32) {
+                let real_timeline_position = timeline.position_at(timeline_position_seconds);
+                for timepoint in timeline.points_at(real_timeline_position) {
                     match &timepoint.data {
                         TimepointData::Action { action_id, .. } => {
                             if spawn.common.target_id.object_id.is_valid() && can_take_action {
