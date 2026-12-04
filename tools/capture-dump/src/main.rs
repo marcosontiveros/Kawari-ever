@@ -26,6 +26,10 @@ Usage:
       Prints the event and quest flow already decoded: talking to NPCs, events starting and
       finishing, scenes and their parameters, the client's answers, quests being accepted,
       updated (sequence and variables) and finished, and zone changes. No names or account details are printed.
+  kawari-capture-dump <capture.cfcap> full [options]
+      events and combat together, in order: quests, scenes, unlocks, EXP, loot, hits, casts...
+      With --all, also every other small server packet in hex (movement is always left out).
+      Meant for captures with several things at once; use --from/--to to keep it short.
   kawari-capture-dump <capture.cfcap> check [options]
       Compares every opcode in the capture with Kawari's opcodes.yml: whether Kawari knows it,
       and whether the packet size matches. Only prints opcodes, names and sizes, no contents.
@@ -38,9 +42,11 @@ Options:
                       Can be given several times.
   --opcodes <file>    Path to Kawari's opcodes.yml, for packet names
                       (default: resources/data/opcodes.yml).
-  --all               events mode: also print the other small server packets (64 bytes or less) in hex,
+  --all               events/full modes: also print the other small server packets in hex,
                       to find what retail sends. Use it with --from/--to around the moment you care about.
-                      Packets that may carry names or chat text are skipped.";
+                      Packets that may carry names or chat text are skipped, and so is movement.
+  --max-size <bytes>  With --all, the biggest packet printed in hex (default 64). Raise it (e.g. 512)
+                      to see bigger packets like status lists or the hunting log.";
 
 /// Protocol values from the capture file's protobuf schema.
 const PROTOCOL_ZONE: u64 = 1;
@@ -72,6 +78,8 @@ enum Mode {
     Check,
     Combat,
     Events,
+    /// Events and combat together, with the same filters as events.
+    Full,
 }
 
 struct Options {
@@ -83,8 +91,10 @@ struct Options {
     opcodes_path: String,
     /// If not empty, only packets whose source or target actor is one of these.
     actors: Vec<u32>,
-    /// events mode: also print the undecoded small server packets in hex.
+    /// events/full modes: also print the undecoded small server packets in hex.
     all: bool,
+    /// Biggest packet `all` prints.
+    max_size: usize,
 }
 
 fn main() {
@@ -125,7 +135,25 @@ fn main() {
         return;
     }
 
-    if let Mode::Events = options.mode {
+    let opcode_of = |name: &str| {
+        names
+            .iter()
+            .find(|((from_server, _), info)| *from_server && info.name == name)
+            .map(|((_, opcode), _)| *opcode)
+    };
+    let combat_opcodes = CombatOpcodes {
+        action_effect: opcode_of("ActionEffect1"),
+        spawn_npc: opcode_of("SpawnNpc"),
+        update_hp: opcode_of("UpdateHpMpTp"),
+        actor_cast: opcode_of("ActorCast"),
+        class_info: opcode_of("UpdateClassInfo"),
+        actor_control: opcode_of("ActorControl"),
+        actor_control_self: opcode_of("ActorControlSelf"),
+        loot_message: opcode_of("LootMessage"),
+    };
+
+    if let Mode::Events | Mode::Full = options.mode {
+        let full = matches!(options.mode, Mode::Full);
         for packet in &packets {
             let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
             if !options.actors.is_empty()
@@ -142,12 +170,14 @@ fn main() {
             let name = names
                 .get(&(packet.from_server, packet.opcode))
                 .map(|name| name.name.as_str());
-            let line = name
-                .and_then(|name| describe_event_packet(packet, name))
+            let line = full
+                .then(|| describe_combat_packet(packet, &combat_opcodes))
+                .flatten()
+                .or_else(|| name.and_then(|name| describe_event_packet(packet, name)))
                 .or_else(|| {
                     options
                         .all
-                        .then(|| describe_raw_packet(packet, name))
+                        .then(|| describe_raw_packet(packet, name, options.max_size))
                         .flatten()
                 });
             if let Some(line) = line {
@@ -161,22 +191,6 @@ fn main() {
     }
 
     if let Mode::Combat = options.mode {
-        let opcode_of = |name: &str| {
-            names
-                .iter()
-                .find(|((from_server, _), info)| *from_server && info.name == name)
-                .map(|((_, opcode), _)| *opcode)
-        };
-        let combat_opcodes = CombatOpcodes {
-            action_effect: opcode_of("ActionEffect1"),
-            spawn_npc: opcode_of("SpawnNpc"),
-            update_hp: opcode_of("UpdateHpMpTp"),
-            actor_cast: opcode_of("ActorCast"),
-            class_info: opcode_of("UpdateClassInfo"),
-            actor_control: opcode_of("ActorControl"),
-            actor_control_self: opcode_of("ActorControlSelf"),
-            loot_message: opcode_of("LootMessage"),
-        };
         for packet in &packets {
             let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
             if !options.actors.is_empty()
@@ -217,7 +231,7 @@ fn main() {
 
         let show_bytes = match &options.mode {
             Mode::Summary => false,
-            Mode::Check | Mode::Combat | Mode::Events => unreachable!(),
+            Mode::Check | Mode::Combat | Mode::Events | Mode::Full => unreachable!(),
             Mode::Find(value) => {
                 if !contains_value(&packet.data, *value) {
                     continue;
@@ -247,7 +261,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
     let capture = args.next().ok_or("Missing the capture file.")?;
     let mode_name = args
         .next()
-        .ok_or("Missing the mode (summary, find or opcode).")?;
+        .ok_or("Missing the mode (summary, find, opcode, combat, events, full or check).")?;
 
     let mut positional = Vec::new();
     let mut from = None;
@@ -256,6 +270,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
     let mut opcodes_path = "resources/data/opcodes.yml".to_string();
     let mut actors = Vec::new();
     let mut all = false;
+    let mut max_size = 64;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -270,6 +285,13 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
             }
             "--opcodes" => opcodes_path = args.next().ok_or("--opcodes needs a path")?,
             "--all" => all = true,
+            "--max-size" => {
+                max_size = args
+                    .next()
+                    .ok_or("--max-size needs a number of bytes")?
+                    .parse()
+                    .map_err(|_| "--max-size must be a number of bytes")?
+            }
             "--actor" => {
                 let value = args.next().ok_or("--actor needs an actor id")?;
                 let value = value.trim_start_matches("0x").trim_start_matches("0X");
@@ -287,6 +309,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
         "check" => Mode::Check,
         "combat" => Mode::Combat,
         "events" => Mode::Events,
+        "full" => Mode::Full,
         "find" => {
             let value = positional.first().ok_or("find needs a number")?;
             Mode::Find(parse_number(value)?)
@@ -313,6 +336,7 @@ fn parse_args(args: Vec<String>) -> Result<Options, String> {
         opcodes_path,
         actors,
         all,
+        max_size,
     })
 }
 
@@ -615,6 +639,30 @@ fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<St
     None
 }
 
+/// ActorControlSelf category retail sends all the time while moving (params 249 20 0 0).
+const ACS_MOVEMENT_SPAM: u32 = 2364;
+
+/// What some ActorControlSelf categories are, to read the output faster.
+/// Only the ones seen in Kawari or in retail captures; "?" means it's a guess.
+fn actor_control_self_label(category: u32) -> &'static str {
+    match category {
+        1 => " (combat state)",
+        7 => " (EXP message)",
+        12 => " (?)",
+        39 => " (dead fade out)",
+        41 => " (unlock)",
+        42 => " (before loot)",
+        43 => " (set EXP)",
+        257 | 260 | 521 => " (level up?)",
+        509 => " (aetheryte unlock)",
+        511 | 512 => " (after item/level?)",
+        517 => " (item registered?)",
+        541..=544 => " (hunting log? Sapphire 3.x numbers)",
+        2351..=2370 => " (FATE?)",
+        _ => "",
+    }
+}
+
 /// Formats an event handler id, naming quests (handler type 1) by their quest id.
 fn format_handler(handler_id: u32) -> String {
     if handler_id >> 16 == 1 {
@@ -718,10 +766,13 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
                 read_params(data, 12, count)
             )
         }
+        // Sent constantly while moving, it would bury everything else
+        (true, "ActorControlSelf") if read_u32(data, 0)? == ACS_MOVEMENT_SPAM => return None,
         (true, "ActorControlSelf") => format!(
-            "S ActorControlSelf actor {:08X} category {} params {} {} {} {}",
+            "S ActorControlSelf actor {:08X} category {}{} params {} {} {} {}",
             packet.source_actor,
             read_u32(data, 0)?,
+            actor_control_self_label(read_u32(data, 0)?),
             read_u32(data, 4)?,
             read_u32(data, 8)?,
             read_u32(data, 12)?,
@@ -780,12 +831,16 @@ fn describe_event_packet(packet: &Packet, name: &str) -> Option<String> {
 }
 
 /// A small server packet in hex, for `events --all`. Skips anything that may carry names or chat text.
-fn describe_raw_packet(packet: &Packet, name: Option<&str>) -> Option<String> {
-    if !packet.from_server || packet.data.len() > 64 {
+fn describe_raw_packet(packet: &Packet, name: Option<&str>, max_size: usize) -> Option<String> {
+    if !packet.from_server || packet.data.len() > max_size {
         return None;
     }
     if let Some(name) = name {
         let lower = name.to_lowercase();
+        // Movement is most of a capture and tells nothing here
+        if ["ActorMove", "ActorSetPos", "PingSyncReply"].contains(&name) {
+            return None;
+        }
         if [
             "chat",
             "spawn",
