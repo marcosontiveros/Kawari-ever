@@ -85,6 +85,31 @@ pub enum HuntingLogUpdate {
     RankComplete { rank: u8 },
 }
 
+/// The quests that unlock a class hunting log: its "Way of the ..." quest, in the version for the class
+/// you started with and the one for a class you pick up later. Kills don't count before one of them
+/// is complete. Categories are `ClassJob.MonsterNote + 1`, the jobs share their class's log.
+/// Grand Company logs (and any other category) aren't limited here.
+pub fn unlock_quests(category: u32) -> &'static [u32] {
+    match category {
+        1 => &[253, 285], // Gladiator
+        2 => &[533, 532], // Pugilist
+        3 => &[311, 310], // Marauder
+        4 => &[23, 132],  // Lancer
+        5 => &[21, 131],  // Archer
+        6 => &[22, 133],  // Conjurer
+        7 => &[345, 344], // Thaumaturge
+        8 => &[453, 452], // Arcanist
+        12 => &[102],     // Rogue ("My First Daggers", not verified)
+        _ => &[],
+    }
+}
+
+/// Whether hunting log `category` is unlocked, given which quests are complete.
+pub fn is_unlocked(category: u32, quest_completed: impl Fn(u32) -> bool) -> bool {
+    let quests = unlock_quests(category);
+    quests.is_empty() || quests.iter().any(|quest| quest_completed(*quest))
+}
+
 /// The first entry id of `rank` in hunting log `category`.
 pub fn first_entry(category: u32, rank: u8) -> u32 {
     category * 10000 + rank as u32 * ENTRIES_PER_RANK + 1
@@ -311,5 +336,15 @@ mod tests {
             Some(&HuntingLogUpdate::RankComplete { rank: 0 })
         );
         assert_eq!(progress.rank, 1);
+    }
+
+    #[test]
+    fn marauder_log_needs_way_of_the_marauder() {
+        assert!(!is_unlocked(3, |_| false));
+        assert!(is_unlocked(3, |quest| quest == 311));
+        assert!(is_unlocked(3, |quest| quest == 310));
+        assert!(!is_unlocked(3, |quest| quest == 313));
+        // Grand Company logs aren't limited by a class quest
+        assert!(is_unlocked(9, |_| false));
     }
 }

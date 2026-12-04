@@ -5,7 +5,8 @@ use crate::{
     common::adjust_quest_id,
     event::{EventHandler, dispatch_event},
     hunting_log::{
-        HuntingLogData, HuntingLogUpdate, rank_complete_flags, rank_kill_counts, record_kill,
+        HuntingLogData, HuntingLogUpdate, is_unlocked, rank_complete_flags, rank_kill_counts,
+        record_kill,
     },
     inventory::{CrystalKind, Item, Storage},
     lua::LuaPlayer,
@@ -546,6 +547,12 @@ impl ZoneConnection {
         let Some(category) = self.game_data.lock().get_hunting_log_category(classjob) else {
             return;
         };
+        // Like retail, kills only count once the class's first quest unlocked its hunting log
+        if !is_unlocked(category, |quest| {
+            self.player_data.quest.completed.contains(quest)
+        }) {
+            return;
+        }
 
         let mut data = HuntingLogData::from_json(&self.player_data.hunting_log.data);
         let progress = data.logs.entry(category).or_default();

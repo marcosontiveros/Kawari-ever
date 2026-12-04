@@ -832,6 +832,9 @@ impl ZoneConnection {
                 _ => 0,
             };
             self.exp_chain = Some((now, chain));
+            tracing::info!(
+                "Kill chain {chain}: enemy level {enemy_level}, player level {player_level}"
+            );
             self.actor_control_self(ActorControlCategory::ExpChain {
                 chain,
                 window: exp_chain_window(chain).as_millis() as u32 / 10,
@@ -839,6 +842,9 @@ impl ZoneConnection {
             .await;
             exp_chain_bonus(chain)
         } else {
+            tracing::info!(
+                "No kill chain: enemy level {enemy_level} is below player level {player_level}"
+            );
             0
         };
 
