@@ -43,6 +43,10 @@ pub struct Item {
     pub defense: u16,
     #[serde(skip)]
     pub magic_defense: u16,
+    #[serde(skip)]
+    pub damage_phys: u16,
+    #[serde(skip)]
+    pub delay_ms: u16,
 }
 
 impl Item {
@@ -58,6 +62,8 @@ impl Item {
             base_param_values: row.base_param_values,
             defense: row.defense,
             magic_defense: row.magic_defense,
+            damage_phys: row.damage_phys,
+            delay_ms: row.delay_ms,
             ..Default::default()
         }
     }

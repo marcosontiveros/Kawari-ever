@@ -10,7 +10,7 @@ use mlua::{Function, Lua};
 use parking_lot::Mutex;
 
 use crate::{
-    Event, EventHandler, GameData, ZoneConnection,
+    Event, EventHandler, GameData, WorldDatabase, ZoneConnection,
     lua::{KawariLua, LuaPlayer},
 };
 
@@ -27,6 +27,8 @@ impl LuaEventHandler {
         base_id: Option<u32>,
         path: &str,
         game_data: Arc<Mutex<GameData>>,
+        args2: Option<u32>,
+        database: Arc<Mutex<WorldDatabase>>,
     ) -> Option<Self> {
         let mut lua = KawariLua::new();
 
@@ -59,7 +61,11 @@ impl LuaEventHandler {
         if let Some(base_id) = base_id {
             lua.0.globals().set("BASE_ID", base_id).unwrap();
         }
+        if let Some(args2) = args2 {
+            lua.0.globals().set("ARGS2", args2).unwrap();
+        }
         lua.0.globals().set("GAME_DATA", game_data).unwrap();
+        lua.0.globals().set("DATABASE", database).unwrap();
 
         Some(Self { file_name, lua })
     }
@@ -137,7 +143,13 @@ impl EventHandler for LuaEventHandler {
         }
     }
 
-    async fn on_talk(&self, _event: &Event, target_id: ObjectTypeId, player: &mut LuaPlayer) {
+    async fn on_talk(
+        &self,
+        _event: &Event,
+        target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
         let mut run_script = || {
             self.lua.0.scope(|scope| {
                 let player = scope.create_userdata_ref_mut(player)?;
@@ -152,6 +164,93 @@ impl EventHandler for LuaEventHandler {
         if let Err(err) = run_script() {
             tracing::warn!(
                 "Syntax error while calling onTalk in {}: {:?}",
+                self.file_name,
+                err
+            );
+        }
+    }
+
+    fn wants_action_result(
+        &self,
+        player: &mut LuaPlayer,
+        target_id: ObjectTypeId,
+        action_id: u32,
+    ) -> bool {
+        // Most quests don't use this, so a missing function means no
+        let Ok(func) = self.lua.0.globals().get::<Function>("wantsActionResult") else {
+            return false;
+        };
+
+        let mut run_script = || {
+            self.lua.0.scope(|scope| {
+                let player = scope.create_userdata_ref_mut(player)?;
+                func.call::<bool>((target_id, action_id, player))
+            })
+        };
+        match run_script() {
+            Ok(wants) => wants,
+            Err(err) => {
+                tracing::warn!(
+                    "Syntax error while calling wantsActionResult in {}: {:?}",
+                    self.file_name,
+                    err
+                );
+                false
+            }
+        }
+    }
+
+    async fn on_action_result(
+        &self,
+        _event: &Event,
+        target_id: ObjectTypeId,
+        action_id: u32,
+        player: &mut LuaPlayer,
+    ) {
+        let mut run_script = || {
+            self.lua.0.scope(|scope| {
+                let player = scope.create_userdata_ref_mut(player)?;
+
+                let func: Function = self.lua.0.globals().get("onActionResult")?;
+
+                func.call::<()>((target_id, action_id, player))?;
+
+                Ok(())
+            })
+        };
+        if let Err(err) = run_script() {
+            tracing::warn!(
+                "Syntax error while calling onActionResult in {}: {:?}",
+                self.file_name,
+                err
+            );
+        }
+    }
+
+    async fn on_enemy_killed(
+        &self,
+        _event: &Event,
+        player: &mut LuaPlayer,
+        base_id: u32,
+        name_id: u32,
+    ) {
+        // Most quests don't track kills, so a missing function isn't an error.
+        let Ok(func) = self.lua.0.globals().get::<Function>("onEnemyKilled") else {
+            return;
+        };
+
+        let mut run_script = || {
+            self.lua.0.scope(|scope| {
+                let player = scope.create_userdata_ref_mut(player)?;
+
+                func.call::<()>((base_id, name_id, player))?;
+
+                Ok(())
+            })
+        };
+        if let Err(err) = run_script() {
+            tracing::warn!(
+                "Syntax error while calling onEnemyKilled in {}: {:?}",
                 self.file_name,
                 err
             );
@@ -237,6 +336,27 @@ impl EventHandler for LuaEventHandler {
         if let Err(err) = run_script() {
             tracing::warn!(
                 "Syntax error while calling onNestedEventFinished in {}: {:?}",
+                self.file_name,
+                err
+            );
+        }
+    }
+
+    async fn on_event_action_finished(&self, _event: &Event, player: &mut LuaPlayer) {
+        let mut run_script = || {
+            self.lua.0.scope(|scope| {
+                let player = scope.create_userdata_ref_mut(player)?;
+
+                let func: Function = self.lua.0.globals().get("onEventActionFinished")?;
+
+                func.call::<()>(player)?;
+
+                Ok(())
+            })
+        };
+        if let Err(err) = run_script() {
+            tracing::warn!(
+                "Syntax error while calling onEventActionFinished in {}: {:?}",
                 self.file_name,
                 err
             );

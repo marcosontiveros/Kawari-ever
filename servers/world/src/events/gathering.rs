@@ -46,7 +46,13 @@ impl std::fmt::Debug for GatheringItemFlag {
 
 #[async_trait]
 impl EventHandler for GatheringEventHandler {
-    async fn on_talk(&self, event: &Event, _target_id: ObjectTypeId, player: &mut LuaPlayer) {
+    async fn on_talk(
+        &self,
+        event: &Event,
+        _target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
         // TODO: figure out these params
         player.play_scene(
             0,

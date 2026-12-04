@@ -84,6 +84,8 @@ pub enum NetworkedActor {
         dueling_opponent_id: ObjectId,
         /// Whether or not cooldowns should be cheatily removed.
         remove_cooldowns: bool,
+        /// When each cooldown group (CooldownGroup in the Action sheet) is ready again.
+        cooldowns_ready_at: std::collections::HashMap<u8, Instant>,
         /// Whether the player can execute a combo action. If so, contains a Some of the last action used.
         last_combo_action: u16,
         /// Sequence into the current combo.
@@ -357,6 +359,7 @@ pub fn set_shared_group_timeline_state(
 
 // Sends the ActorControls to inform the actor that they're dead.
 pub fn kill_actor(network: Arc<Mutex<NetworkState>>, instance: &mut Instance, actor_id: ObjectId) {
+    super::watchdog::stage("kill_actor");
     let mut network = network.lock();
 
     // First, set their state (otherwise they can still walk)
@@ -398,6 +401,7 @@ pub fn kill_actor(network: Arc<Mutex<NetworkState>>, instance: &mut Instance, ac
     if let Some(npc_id) = npc_id
         && let Some(director) = &mut instance.directors.first_mut()
     {
+        super::watchdog::stage("kill_actor: director");
         director.on_actor_death(npc_id, position.unwrap());
     }
 
@@ -405,10 +409,12 @@ pub fn kill_actor(network: Arc<Mutex<NetworkState>>, instance: &mut Instance, ac
     if let Some(fate_id) = fate_id
         && let Some(fate) = instance.find_fate_by_id_mut(fate_id as u32)
     {
+        super::watchdog::stage("kill_actor: fate");
         fate.data.on_actor_death();
     }
 
     // Cancel existing tasks
+    super::watchdog::stage("kill_actor: queueing despawn");
     instance.cancel_actor_tasks(actor_id);
     let intended_use = instance.zone.intended_use;
 
@@ -535,6 +541,34 @@ pub fn spawn_custom_bnpc(
     Some(actor_id)
 }
 
+/// HP of normal enemies at the levels seen in retail captures, interpolating between them.
+/// Returns None above the highest known level.
+/// Known so far from Middle and Lower La Noscea (Little Ladybug, Wharf Rat, FATE enemies and others).
+fn enemy_hp_from_retail(level: u32) -> Option<u32> {
+    const KNOWN: [(u32, u32); 11] = [
+        (1, 44),
+        (2, 51),
+        (3, 59),
+        (4, 68),
+        (5, 91),
+        (6, 108),
+        (7, 126),
+        (8, 143),
+        (9, 160),
+        (12, 243),
+        (17, 369),
+    ];
+    let level = level.max(1);
+    for pair in KNOWN.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        if level <= to.0 {
+            let t = (level - from.0) as f32 / (to.0 - from.0) as f32;
+            return Some((from.1 as f32 + (to.1 as f32 - from.1 as f32) * t).round() as u32);
+        }
+    }
+    None
+}
+
 /// Creates the NPC spawn data based off of game data and whatever parameters you require.
 pub fn create_npc_common_spawn(
     game_data: &mut GameData,
@@ -548,6 +582,8 @@ pub fn create_npc_common_spawn(
 
     let usable_hp;
     if let Some(hp) = hp {
+        usable_hp = hp;
+    } else if let Some(hp) = enemy_hp_from_retail(level) {
         usable_hp = hp;
     } else {
         let classjob_id = 0; // Pretty sure it's this for all enemies
@@ -567,7 +603,13 @@ pub fn create_npc_common_spawn(
         let primary_stat = game_data
             .get_job_primary_stat(classjob_id as u16)
             .unwrap_or(1);
-        base_parameters.perform_calculations(primary_stat, &tribe_row, &param_grow, &modifiers);
+        base_parameters.perform_calculations(
+            primary_stat,
+            &tribe_row,
+            &param_grow,
+            &modifiers,
+            level,
+        );
         base_parameters.calculate_potencies(&param_grow, None); // TODO: If NPCs have classjob modifiers and such, change that None!
 
         usable_hp = base_parameters.hp;

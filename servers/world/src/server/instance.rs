@@ -20,6 +20,14 @@ use crate::{
     },
     zone_connection::{BaseParameters, TeleportQuery},
 };
+use diesel::{
+    backend::Backend,
+    deserialize::{self, FromSqlRow},
+    expression::AsExpression,
+    serialize,
+    sql_types::Text,
+    sqlite::Sqlite,
+};
 use kawari::{
     common::{
         CharacterMode, DistanceRange, ENTRANCE_CIRCLE_IDS, FateState, HandlerId, HandlerType,
@@ -32,6 +40,7 @@ use kawari::{
     },
 };
 use parking_lot::Mutex;
+use serde_derive::{Deserialize, Serialize};
 
 #[derive(Default, Debug)]
 pub enum NavmeshGenerationStep {
@@ -47,7 +56,8 @@ pub enum NavmeshGenerationStep {
 /// Query used to identify and create instances.
 ///
 /// These parameters are *in addition* to the territory type ID.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, Deserialize, Serialize, AsExpression, FromSqlRow)]
+#[diesel(sql_type = Text)]
 pub enum InstanceQuery {
     /// Shared between all players.
     #[default]
@@ -65,6 +75,13 @@ pub enum InstanceQuery {
     House { house_id: HouseId },
     /// Instance of a housing ward.
     Ward { ward: u16 },
+}
+
+impl InstanceQuery {
+    /// Whether the player can log out, and come back into this instance.
+    pub fn can_log_out_of(&self) -> bool {
+        !matches!(self, Self::House { .. }) && !matches!(self, Self::InstancedContent { .. })
+    }
 }
 
 impl PartialEq for InstanceQuery {
@@ -98,6 +115,21 @@ impl PartialEq for InstanceQuery {
             (Self::UniqueInstance, Self::UniqueInstance) => false,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
+    }
+}
+
+impl serialize::ToSql<Text, Sqlite> for InstanceQuery {
+    fn to_sql<'b>(&'b self, out: &mut serialize::Output<'b, '_, Sqlite>) -> serialize::Result {
+        out.set_value(serde_json::to_string(&self).unwrap());
+        Ok(serialize::IsNull::No)
+    }
+}
+
+impl deserialize::FromSql<Text, Sqlite> for InstanceQuery {
+    fn from_sql(mut bytes: <Sqlite as Backend>::RawValue<'_>) -> deserialize::Result<Self> {
+        Ok(serde_json::from_str(bytes.read_text())
+            .ok()
+            .unwrap_or_default())
     }
 }
 
@@ -363,7 +395,7 @@ impl Instance {
         game_data: &mut GameData,
     ) {
         // Load drop-ins
-        let mut timeline = serde_json::from_str(
+        let mut timeline: kawari::common::Timeline = serde_json::from_str(
             &std::fs::read_to_string(config.filesystem.locate_timeline_file("Default.json"))
                 .unwrap(),
         )
@@ -423,8 +455,27 @@ impl Instance {
             .unwrap_or(1);
 
         let mut parameters = BaseParameters::default();
-        parameters.perform_calculations(primary_stat, &tribe_row, &param_grow, &modifiers);
+        parameters.perform_calculations(
+            primary_stat,
+            &tribe_row,
+            &param_grow,
+            &modifiers,
+            level as u32,
+        );
         parameters.calculate_potencies(&param_grow, Some(&modifiers));
+        // Enemies don't have a weapon item. This "weapon damage" makes their auto-attacks match retail
+        // captures against a level 3-4 Marauder: about 1 at level 1, 2-3 at level 2 and 5 at level 4.
+        // TODO: calibrate higher levels with more captures.
+        parameters.weapon_damage = (level as u32).saturating_sub(1) * 3 / 2;
+        parameters.weapon_delay_ms = 3000;
+        // In case the enemy's classjob has no modifiers, use the base values.
+        if parameters.primary_stat_modifier == 0 {
+            parameters.primary_stat_modifier = 100;
+        }
+        if parameters.attack_power == 0 {
+            parameters.attack_power = parameters.level_main;
+        }
+        parameters.damage_percent = timeline.damage_percent.unwrap_or(100);
 
         self.actors.insert(
             id,
@@ -493,6 +544,7 @@ impl Instance {
                 parameters: BaseParameters::default(),
                 dueling_opponent_id: ObjectId::default(),
                 remove_cooldowns: false,
+                cooldowns_ready_at: Default::default(),
                 last_combo_action: 0,
                 combo_sequence: 0,
                 autoattack_target: None,

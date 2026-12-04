@@ -8,7 +8,7 @@ mod models;
 
 pub use models::{
     AetherCurrent, Aetheryte, Buddy, Character, ClassJob, Companion, Content, Customize, Friends,
-    GrandCompany, House, Mentor, Quest, SearchInfo, Unlock, Volatile,
+    GrandCompany, House, HuntingLog, Mentor, Quest, SearchInfo, Unlock, Volatile,
 };
 
 mod schema;
@@ -36,8 +36,40 @@ impl WorldDatabase {
             SqliteConnection::establish("world.db").expect("Failed to open database!");
 
         connection.run_pending_migrations(MIGRATIONS).unwrap();
+        Self::add_missing_columns(&mut connection);
 
         Self { connection }
+    }
+
+    /// The original project edits its only migration in place, so a database created
+    /// before such a change never gets the new columns. Add them here if they're missing.
+    fn add_missing_columns(connection: &mut SqliteConnection) {
+        // (table, column, definition)
+        const COLUMNS: &[(&str, &str, &str)] =
+            &[("volatile", "query", "TEXT NOT NULL DEFAULT '\"Public\"'")];
+
+        #[derive(QueryableByName)]
+        struct ColumnInfo {
+            #[diesel(sql_type = diesel::sql_types::Text)]
+            name: String,
+        }
+
+        for (table, column, definition) in COLUMNS {
+            let existing: Vec<ColumnInfo> =
+                diesel::sql_query(format!("PRAGMA table_info(`{table}`)"))
+                    .load(connection)
+                    .unwrap_or_default();
+            if existing.iter().any(|x| x.name == *column) {
+                continue;
+            }
+
+            tracing::info!("Adding missing column {column} to table {table} in the database");
+            diesel::sql_query(format!(
+                "ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}"
+            ))
+            .execute(connection)
+            .expect("Failed to add a missing column to the database!");
+        }
     }
 
     fn generate_content_id() -> u32 {
@@ -102,4 +134,62 @@ extern "SQL" {
 #[declare_sql_function]
 extern "SQL" {
     fn unixepoch() -> diesel::sql_types::BigInt;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_missing_columns_to_old_databases() {
+        let mut connection = SqliteConnection::establish(":memory:").unwrap();
+        diesel::sql_query("CREATE TABLE `volatile`(`content_id` BIGINT NOT NULL PRIMARY KEY)")
+            .execute(&mut connection)
+            .unwrap();
+        diesel::sql_query("INSERT INTO `volatile` VALUES (1)")
+            .execute(&mut connection)
+            .unwrap();
+
+        WorldDatabase::add_missing_columns(&mut connection);
+        // Running it again must not try to add the column twice
+        WorldDatabase::add_missing_columns(&mut connection);
+
+        #[derive(QueryableByName)]
+        struct Row {
+            #[diesel(sql_type = diesel::sql_types::Text)]
+            query: String,
+        }
+        let rows: Vec<Row> = diesel::sql_query("SELECT `query` FROM `volatile`")
+            .load(&mut connection)
+            .unwrap();
+        assert_eq!(rows[0].query, "\"Public\"");
+    }
+}
+
+#[cfg(test)]
+mod hunting_log_tests {
+    use super::*;
+
+    #[test]
+    fn hunting_log_table_is_created_and_saved() {
+        let mut connection = SqliteConnection::establish(":memory:").unwrap();
+        connection.run_pending_migrations(MIGRATIONS).unwrap();
+
+        let row = HuntingLog {
+            content_id: 1,
+            data: "{\"logs\":{}}".to_string(),
+        };
+        // Saved with replace_into, like character.rs, also when there's no row yet
+        for _ in 0..2 {
+            diesel::replace_into(schema::hunting_log::table)
+                .values(&row)
+                .execute(&mut connection)
+                .unwrap();
+        }
+        let count: i64 = schema::hunting_log::table
+            .count()
+            .get_result(&mut connection)
+            .unwrap();
+        assert_eq!(count, 1);
+    }
 }

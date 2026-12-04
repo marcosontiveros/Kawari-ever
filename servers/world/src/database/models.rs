@@ -20,7 +20,8 @@ use kawari::{
 
 use crate::{
     ActiveQuests, Bitmask, BuddyLevels, CharaMake, ClassExperience, ClassLevels,
-    FavoriteAetherytes, GlassesIds, GrandCompanyRanks, PartyMembers, QuestBitmask, SharedFates,
+    FavoriteAetherytes, GlassesIds, GrandCompanyRanks, InstanceQuery, PartyMembers, QuestBitmask,
+    SharedFates,
 };
 
 #[derive(Insertable, Identifiable, Queryable, Selectable, AsChangeset, Debug, Default, Clone)]
@@ -152,6 +153,7 @@ pub struct Volatile {
     pub position: Position,
     pub rotation: f64,
     pub zone_id: i32,
+    pub query: InstanceQuery,
     pub display_flags: EquipDisplayFlag,
     pub title: i32,
     pub is_online: bool,
@@ -548,4 +550,26 @@ pub struct HouseSharedTenants {
     pub house_id: i64,
     pub account_id: i64,
     pub permissions: i64,
+}
+
+/// Hunting log progress, as JSON (see `crate::hunting_log::HuntingLogData`).
+#[derive(
+    Insertable, Identifiable, Queryable, Selectable, Associations, AsChangeset, Debug, Clone,
+)]
+#[diesel(table_name = super::schema::hunting_log)]
+#[diesel(check_for_backend(diesel::sqlite::Sqlite))]
+#[diesel(belongs_to(Character, foreign_key = content_id))]
+#[diesel(primary_key(content_id))]
+pub struct HuntingLog {
+    pub content_id: i64,
+    pub data: String,
+}
+
+impl Default for HuntingLog {
+    fn default() -> Self {
+        Self {
+            content_id: 0,
+            data: "{}".to_string(),
+        }
+    }
 }

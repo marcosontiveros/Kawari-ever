@@ -205,6 +205,50 @@ pub enum ConnectionState {
     },
 }
 
+/// Size of `PacketHeader` on the wire.
+pub const PACKET_HEADER_SIZE: usize = 40;
+
+/// Offset of the total packet size (header included) inside `PacketHeader`.
+const PACKET_SIZE_OFFSET: usize = 24;
+
+/// Largest packet we accept before considering the stream corrupted.
+const MAX_PACKET_SIZE: usize = 0x40000;
+
+/// Result of trying to take one packet out of a receive buffer.
+#[derive(Debug, PartialEq)]
+pub enum FramedPacket {
+    /// A complete packet, which was removed from the buffer.
+    Complete(Vec<u8>),
+    /// The buffer doesn't hold a complete packet yet, read more data first.
+    Incomplete,
+    /// The header has an impossible size, so the stream can't be trusted anymore. The buffer was cleared.
+    Corrupted(usize),
+}
+
+/// Takes the next complete packet out of `buffer`, which accumulates bytes read from a socket.
+/// A single read can contain several packets, or only part of one, so we can't parse reads directly.
+pub fn take_packet(buffer: &mut Vec<u8>) -> FramedPacket {
+    if buffer.len() < PACKET_HEADER_SIZE {
+        return FramedPacket::Incomplete;
+    }
+
+    let size = u32::from_le_bytes(
+        buffer[PACKET_SIZE_OFFSET..PACKET_SIZE_OFFSET + 4]
+            .try_into()
+            .unwrap(),
+    ) as usize;
+    if !(PACKET_HEADER_SIZE..=MAX_PACKET_SIZE).contains(&size) {
+        buffer.clear();
+        return FramedPacket::Corrupted(size);
+    }
+
+    if buffer.len() < size {
+        return FramedPacket::Incomplete;
+    }
+
+    FramedPacket::Complete(buffer.drain(..size).collect())
+}
+
 pub fn parse_packet_header(data: &[u8]) -> PacketHeader {
     let mut cursor = Cursor::new(data);
 
@@ -240,5 +284,58 @@ pub fn parse_packet<T: ReadWriteIpcSegment>(
 
             Vec::new()
         }
+    }
+}
+
+#[cfg(test)]
+mod framing_tests {
+    use super::*;
+    use binrw::BinWrite;
+
+    fn fake_packet(size: usize, fill: u8) -> Vec<u8> {
+        let mut packet = vec![fill; size];
+        packet[PACKET_SIZE_OFFSET..PACKET_SIZE_OFFSET + 4]
+            .copy_from_slice(&(size as u32).to_le_bytes());
+        packet
+    }
+
+    #[test]
+    fn header_size_matches() {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        PacketHeader::default().write_le(&mut cursor).unwrap();
+        assert_eq!(cursor.into_inner().len(), PACKET_HEADER_SIZE);
+    }
+
+    #[test]
+    fn splits_coalesced_packets() {
+        let first = fake_packet(48, 1);
+        let second = fake_packet(64, 2);
+        let mut buffer = [first.clone(), second.clone()].concat();
+
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Complete(first));
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Complete(second));
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Incomplete);
+    }
+
+    #[test]
+    fn waits_for_fragmented_packets() {
+        let packet = fake_packet(80, 3);
+        let mut buffer = packet[..30].to_vec();
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Incomplete);
+
+        buffer.extend_from_slice(&packet[30..60]);
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Incomplete);
+
+        buffer.extend_from_slice(&packet[60..]);
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Complete(packet));
+        assert!(buffer.is_empty());
+    }
+
+    #[test]
+    fn rejects_impossible_sizes() {
+        let mut buffer = fake_packet(48, 0);
+        buffer[PACKET_SIZE_OFFSET..PACKET_SIZE_OFFSET + 4].copy_from_slice(&4u32.to_le_bytes());
+        assert_eq!(take_packet(&mut buffer), FramedPacket::Corrupted(4));
+        assert!(buffer.is_empty());
     }
 }

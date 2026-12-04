@@ -1,6 +1,6 @@
 # Configuration
 
-The config file for Kawari is named `config.yaml`, using the [YAML format](https://en.wikipedia.org/wiki/YAML).
+The config file for Kawari is named `config.yaml` and should be placed next to our executables. It's written in the [YAML format](https://en.wikipedia.org/wiki/YAML).
 
 ## Filesystem
 

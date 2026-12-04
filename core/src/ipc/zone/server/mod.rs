@@ -121,7 +121,7 @@ pub use house_list::{House, HouseExterior, HouseList};
 mod housing_ward;
 pub use housing_ward::{
     ApartmentBuildingState, HousingWardInfo, HousingWardSummaryItem,
-    UpdateMapMarkersForWardDivision, WardDivision, WardDivisionInfo, WardMapInfo, WardMapInfoFlags,
+    UpdateMapMarkersForWardDivision, WardDivisionInfo, WardMapInfo, WardMapInfoFlags,
 };
 
 mod housing_interior_furniture;
@@ -201,6 +201,9 @@ pub use event_log_message::EventLogMessage;
 
 mod owned_housing;
 pub use owned_housing::OwnedHousing;
+
+mod inventory_action_ack;
+pub use inventory_action_ack::{InventoryActionAck, InventoryActionAckAction, TradingAction};
 
 use crate::common::{
     CHAR_NAME_MAX_LENGTH, ContainerType, ItemOperationKind, ObjectId, read_bool_from, read_string,
@@ -300,15 +303,7 @@ pub enum ServerZoneIpcData {
     ActorControlTarget(ActorControlTarget),
     CurrencyCrystalInfo(CurrencyInfo),
     Config(Config),
-    InventoryActionAck {
-        sequence: u32, // TODO: FFXIVClientStructs thinks is this "context_id", what does that mean...?
-        action_type: u8,
-        #[brw(pad_after = 2)] // not read
-        unk1: u8,
-        /// Only used if `action_type` is 3??
-        #[brw(pad_after = 6)] // not read
-        equipped_items_inventory_type: ContainerType,
-    },
+    InventoryActionAck(InventoryActionAck),
     PingSyncReply {
         timestamp: u32,
         #[brw(pad_after = 24)]
@@ -362,8 +357,14 @@ pub enum ServerZoneIpcData {
         sequence_repeat: u32,
         /// The operation that's finishing.'
         operation_type: ItemOperationKind,
-        /// Unknown, seems to always be 0x00000200.
-        unk2: u32,
+        /// Seems to be empty.
+        unk1: u8,
+        /// Number of preceding InventoryTransaction packets, plus this one.
+        packet_count: u8,
+        /// Seems to be empty.
+        unk2: u8,
+        /// Seems to be empty.
+        unk3: u8,
     },
     ContentFinderUpdate {
         /// 0 = Nothing happens
@@ -595,6 +596,57 @@ pub enum ServerZoneIpcData {
         #[brw(pad_after = 4)] // seems empty
         quest: ActiveQuest,
     },
+    /// Shows a quest progress message on screen, such as "Wharf Rat 1/3".
+    /// The layout comes from a retail capture.
+    QuestNotice {
+        /// The quest's full handler id (for example 0x00010137 for quest 311).
+        handler_id: u32,
+        /// Which of the quest's objective (ToDo) texts to show, for example 0 for the first one.
+        notice_id: u8,
+        /// How many of `args` are used.
+        #[brw(pad_after = 2)]
+        num_args: u8,
+        /// For kill objectives: current count and total.
+        args: [u32; 2],
+    },
+    /// The same as `QuestNotice`, with up to 4 values. Retail uses it for quest items,
+    /// for example "Peculiar Herb 1/6" with the item's icon as the third value.
+    QuestNotice4 {
+        handler_id: u32,
+        notice_id: u8,
+        #[brw(pad_after = 2)]
+        num_args: u8,
+        args: [u32; 4],
+    },
+    /// An item dropped by an enemy. Retail sends it 2 seconds after the enemy dies, right after
+    /// the EXP, followed by `InventoryActionAck` and the `UpdateInventorySlot` with the new stack.
+    LootMessage {
+        /// Always 3 in retail captures.
+        kind: u32,
+        /// Who gets the item.
+        actor_id: ObjectId,
+        item_id: u32,
+        /// How many were obtained (not the stack's new total).
+        #[brw(pad_after = 16)]
+        quantity: u32,
+    },
+    HuntingLogCategory {
+        /// 0 after a kill, 0xFFFFFFFF for the ones sent at login.
+        context_id: u32,
+        /// The current rank, counting from 0.
+        rank: u8,
+        /// The hunting log, counting from 0 (2 for Marauder, whose entries are 30001...).
+        category_index: u8,
+        /// Kills of each target: entry * 4 + target, for the 10 entries of the rank.
+        #[brw(pad_after = 2)]
+        kill_counts: [u8; 40],
+        /// 5 bits per entry: bit 5 * entry + target for each target that is done, and
+        /// bit 5 * entry + 4 once the entry is.
+        complete_flags: u64,
+        /// 0xFFFFFFFF in retail captures (0xFF for the last hunting log at login).
+        #[brw(pad_after = 4)]
+        is_new_flags: u32,
+    },
     FinishQuest {
         /// Row ID - 65535
         quest_id: u16,
@@ -655,7 +707,7 @@ pub enum ServerZoneIpcData {
     GoldSaucerInformation {
         unk: [u8; 40],
     },
-    UnkContentFinder {
+    ClearContentFinder {
         unk: [u8; 16],
     },
     TrustInformation(TrustInformation),
@@ -853,7 +905,7 @@ pub enum ServerZoneIpcData {
         #[brw(pad_size_to = 80)]
         unk: Vec<u8>,
     },
-    UnkClassRelated {
+    PlayerClassInfo {
         #[brw(pad_after = 3)]
         classjob_id: u8,
         class_level: u16,
@@ -1503,6 +1555,12 @@ pub enum ServerZoneIpcData {
         plot_price: u32,
         /// The next time at which the price will decrease during FCFS purchase periods (deprecated/unused since Endwalker).
         next_devaluation_timestamp: u32,
+    },
+    UpdateLandData {
+        #[brw(pad_after = 7)]
+        estate_type: crate::common::EstateType, // Values 3 and 5 are not valid in this context
+        #[brw(pad_after = 4)]
+        land_data: crate::common::LandData,
     },
 }
 

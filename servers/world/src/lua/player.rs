@@ -8,14 +8,14 @@ use crate::{
     GameData, PlayerData, RemakeMode, StatusEffects, ToServer,
     common::adjust_quest_id,
     inventory::{CrystalKind, CurrencyKind},
-    zone_connection::BaseParameters,
+    zone_connection::{BaseParameters, PersistentQuest},
 };
 use kawari::{
-    common::Position,
+    common::{HouseId, Position},
     ipc::zone::{
-        ActorControlCategory, ActorControlSelf, ActorSetPos, EventType, GrandCompany, OnlineStatus,
-        SceneFlags, ServerNoticeFlags, ServerNoticeMessage, ServerZoneIpcData,
-        ServerZoneIpcSegment, WalkInEvent,
+        ActorControlCategory, ActorControlSelf, ActorSetPos, EventLogMessage, EventType,
+        GrandCompany, OnlineStatus, SceneFlags, ServerNoticeFlags, ServerNoticeMessage,
+        ServerZoneIpcData, ServerZoneIpcSegment, WalkInEvent,
     },
     packet::PacketSegment,
 };
@@ -395,8 +395,11 @@ impl LuaPlayer {
         self.queued_tasks.push(LuaTask::AcceptQuest { id });
     }
 
-    fn finish_quest(&mut self, id: u32) {
-        self.queued_tasks.push(LuaTask::FinishQuest { id });
+    fn finish_quest(&mut self, id: u32, optional_reward: Option<u32>) {
+        self.queued_tasks.push(LuaTask::FinishQuest {
+            id,
+            optional_reward,
+        });
     }
 
     /// Returns the target DefaultTalk event for a given SwitchTalk event.
@@ -450,8 +453,51 @@ impl LuaPlayer {
     }
 
     fn quest_sequence(&mut self, id: u32, sequence: u8) {
+        // Keep our local copy in sync, so later reads in the same script call see the change.
+        if let Some(quest) = self.find_active_quest_mut(id) {
+            quest.sequence = sequence;
+        }
         self.queued_tasks
             .push(LuaTask::QuestSequence { id, sequence });
+    }
+
+    /// Finds an active quest, given its full (unadjusted) id.
+    fn find_active_quest_mut(&mut self, id: u32) -> Option<&mut PersistentQuest> {
+        let adjusted_id = adjust_quest_id(id) as u16;
+        self.player_data
+            .quest
+            .active
+            .0
+            .iter_mut()
+            .find(|quest| quest.id == adjusted_id)
+    }
+
+    fn get_quest_sequence(&mut self, id: u32) -> Option<u8> {
+        self.find_active_quest_mut(id).map(|quest| quest.sequence)
+    }
+
+    fn get_quest_variables(&mut self, id: u32) -> Option<[u8; 6]> {
+        self.find_active_quest_mut(id).map(|quest| quest.variables)
+    }
+
+    fn set_quest_variables(&mut self, id: u32, variables: [u8; 6]) {
+        if let Some(quest) = self.find_active_quest_mut(id) {
+            quest.variables = variables;
+        }
+        self.queued_tasks
+            .push(LuaTask::QuestVariables { id, variables });
+    }
+
+    fn send_quest_notice(&mut self, id: u32, notice_id: u8, args: Vec<u32>) {
+        self.queued_tasks.push(LuaTask::QuestNotice {
+            id,
+            notice_id,
+            args,
+        });
+    }
+
+    fn event_action(&mut self, id: u32) {
+        self.queued_tasks.push(LuaTask::EventAction { id });
     }
 
     fn cancel_quest(&mut self, id: u32) {
@@ -616,11 +662,11 @@ impl LuaPlayer {
             )));
     }
 
-    fn change_territory_house(&mut self, house_id: u32) {
+    fn change_territory_house(&mut self, _house_id: u32) {
         self.queued_tasks
             .push(LuaTask::ToServer(ToServer::WarpHouse(
                 self.player_data.character.actor_id,
-                house_id,
+                HouseId::default(), // TODO: pass HouseId from Lua when that's actually implemented :)
             )));
     }
 
@@ -633,6 +679,16 @@ impl LuaPlayer {
                 },
             }));
 
+        create_ipc_self(self, ipc, self.player_data.character.actor_id);
+    }
+
+    fn send_eventlogmessage(&mut self, message_type: u32) {
+        let ipc = EventLogMessage {
+            message_type,
+            ..Default::default()
+        }
+        .package()
+        .unwrap();
         create_ipc_self(self, ipc, self.player_data.character.actor_id);
     }
 }
@@ -659,7 +715,8 @@ impl UserData for LuaPlayer {
             |_, this, (scene, scene_flags, params): (u16, u32, Vec<u32>)| {
                 this.play_scene(
                     scene,
-                    SceneFlags::from_bits(scene_flags).unwrap_or_default(),
+                    // Keep bits we don't know a name for, retail cutscenes use some
+                    SceneFlags::from_bits_retain(scene_flags),
                     params,
                 );
                 Ok(())
@@ -684,6 +741,9 @@ impl UserData for LuaPlayer {
         methods.add_method_mut("unlock_aetheryte", |_, this, (unlock, id): (u32, u32)| {
             this.unlock_aetheryte(unlock, id);
             Ok(())
+        });
+        methods.add_method("has_unlock", |_, this, id: u32| {
+            Ok(this.player_data.unlock.unlocks.contains(id))
         });
         methods.add_method_mut("unlock", |_, this, action_id: u32| {
             this.unlock(action_id);
@@ -943,10 +1003,14 @@ impl UserData for LuaPlayer {
             this.accept_quest(quest_id);
             Ok(())
         });
-        methods.add_method_mut("finish_quest", |_, this, quest_id: u32| {
-            this.finish_quest(quest_id);
-            Ok(())
-        });
+        // The optional second argument is the index of the optional item reward the player picked.
+        methods.add_method_mut(
+            "finish_quest",
+            |_, this, (quest_id, optional_reward): (u32, Option<u32>)| {
+                this.finish_quest(quest_id, optional_reward);
+                Ok(())
+            },
+        );
         methods.add_method_mut("has_quest", |_, this, quest_id: u16| {
             Ok(this
                 .player_data
@@ -980,6 +1044,34 @@ impl UserData for LuaPlayer {
                 Ok(())
             },
         );
+        methods.add_method_mut("get_quest_sequence", |_, this, quest_id: u32| {
+            Ok(this.get_quest_sequence(quest_id))
+        });
+        methods.add_method_mut("get_quest_variables", |_, this, quest_id: u32| {
+            Ok(this.get_quest_variables(quest_id).map(|vars| vars.to_vec()))
+        });
+        methods.add_method_mut(
+            "set_quest_variables",
+            |_, this, (quest_id, variables): (u32, Vec<u8>)| {
+                let mut values = [0u8; 6];
+                for (value, new_value) in values.iter_mut().zip(variables) {
+                    *value = new_value;
+                }
+                this.set_quest_variables(quest_id, values);
+                Ok(())
+            },
+        );
+        methods.add_method_mut(
+            "send_quest_notice",
+            |_, this, (quest_id, notice_id, args): (u32, u8, Vec<u32>)| {
+                this.send_quest_notice(quest_id, notice_id, args);
+                Ok(())
+            },
+        );
+        methods.add_method_mut("event_action", |_, this, id: u32| {
+            this.event_action(id);
+            Ok(())
+        });
         methods.add_method_mut("cancel_quest", |_, this, quest_id: u32| {
             this.cancel_quest(quest_id);
             Ok(())
@@ -1094,6 +1186,10 @@ impl UserData for LuaPlayer {
             this.show_screenimage(id);
             Ok(())
         });
+        methods.add_method_mut("send_eventlogmessage", |_, this, message_type: u32| {
+            this.send_eventlogmessage(message_type);
+            Ok(())
+        });
     }
 
     fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
@@ -1121,5 +1217,8 @@ impl UserData for LuaPlayer {
             Ok(this.player_data.customize.chara_make.clone())
         });
         fields.add_field_method_get("level", |_, this| Ok(this.current_level));
+        fields.add_field_method_get("content_id", |_, this| {
+            Ok(this.player_data.character.content_id)
+        });
     }
 }

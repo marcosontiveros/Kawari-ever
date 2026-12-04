@@ -33,6 +33,16 @@ pub enum QueuedTaskData {
     CastEventAction { target: ObjectId },
     /// Make a fish bite.
     FishBite,
+    /// Retail defeats an enemy (message, EXP, quest updates) 2 seconds after it dies.
+    EnemyDefeated {
+        enemy_actor_id: ObjectId,
+        killer_actor_id: ObjectId,
+        base_id: u32,
+        name_id: u32,
+        level: u8,
+    },
+    /// A player's EventAction (interaction bar) in a quest finished.
+    PlayerEventActionFinished,
     /// Seal a boss wall.
     SealBossWall { id: u32, place_name: u32 },
     /// Generically send a packet segment, only used for `do_change_zone`. Don't abuse this as a generic task, you almost certainly want to create a new variant.
@@ -47,6 +57,29 @@ pub enum QueuedTaskData {
     EndFate { fate_id: u32 },
     /// Terminates a director.
     TerminateDirector { handler_id: HandlerId },
+}
+
+impl QueuedTaskData {
+    /// Name of this task, used by the watchdog.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::CastAction { .. } => "task CastAction",
+            Self::LoseStatusEffect { .. } => "task LoseStatusEffect",
+            Self::DeadFadeOut { .. } => "task DeadFadeOut",
+            Self::DeadDespawn { .. } => "task DeadDespawn",
+            Self::CastEventAction { .. } => "task CastEventAction",
+            Self::FishBite { .. } => "task FishBite",
+            Self::EnemyDefeated { .. } => "task EnemyDefeated",
+            Self::PlayerEventActionFinished => "task PlayerEventActionFinished",
+            Self::SealBossWall { .. } => "task SealBossWall",
+            Self::PacketSegment { .. } => "task PacketSegment",
+            Self::WarpToPopRange { .. } => "task WarpToPopRange",
+            Self::ResetCombo { .. } => "task ResetCombo",
+            Self::RespawnMob { .. } => "task RespawnMob",
+            Self::EndFate { .. } => "task EndFate",
+            Self::TerminateDirector { .. } => "task TerminateDirector",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

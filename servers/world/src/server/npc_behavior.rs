@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     f32::consts::PI,
     sync::Arc,
     time::{Duration, Instant},
@@ -8,9 +8,9 @@ use std::{
 use glam::Vec3A;
 use kawari::{
     common::{
-        AUTO_ATTACK_RATE, JumpState, MINIMUM_PATHFINDING_DISTANCE, MOB_WANDER_TIME,
-        MoveAnimationState, MoveAnimationType, ObjectId, ObjectTypeId, ObjectTypeKind, Position,
-        TimepointData,
+        AUTO_ATTACK_RATE, JumpState, MINIMUM_PATHFINDING_DISTANCE, MOB_ACTIVE_RANGE,
+        MOB_WANDER_TIME, MoveAnimationState, MoveAnimationType, ObjectId, ObjectTypeId,
+        ObjectTypeKind, Position, TimepointData,
     },
     ipc::zone::{
         ActionRequest, ActionType, ActorControlCategory, CharacterDataFlag, ServerZoneIpcData,
@@ -29,6 +29,40 @@ use crate::{
     },
 };
 
+/// The NPCs that should be updated this tick: the ones fighting or following someone, and the ones
+/// near a player. The rest sleep, see `MOB_ACTIVE_RANGE`.
+fn awake_npcs(instance: &Instance) -> HashSet<ObjectId> {
+    let player_positions: Vec<Vec3A> = instance
+        .actors
+        .values()
+        .filter(|actor| matches!(actor, NetworkedActor::Player { .. }))
+        .map(|actor| actor.position().0 * Vec3A::new(1.0, 0.0, 1.0))
+        .collect();
+
+    instance
+        .actors
+        .iter()
+        .filter_map(|(id, actor)| {
+            let NetworkedActor::Npc {
+                state,
+                navmesh_target,
+                spawn,
+                ..
+            } = actor
+            else {
+                return None;
+            };
+            let busy = matches!(navmesh_target, Some(NpcTarget::Actor(_)))
+                || matches!(state, NpcState::Hate | NpcState::Follow);
+            let position = spawn.common.position.0 * Vec3A::new(1.0, 0.0, 1.0);
+            let near_player = player_positions
+                .iter()
+                .any(|player| player.distance(position) < MOB_ACTIVE_RANGE);
+            (busy || near_player).then_some(*id)
+        })
+        .collect()
+}
+
 /// Updates NPCs in this instance.
 pub fn npc_behavior(
     network: Arc<Mutex<NetworkState>>,
@@ -43,9 +77,31 @@ pub fn npc_behavior(
     let mut actor_moves = Vec::new();
     let mut target_actor_pos = HashMap::new();
     let enemies = instance.find_possible_enemies();
+    let awake = awake_npcs(instance);
+
+    // An enemy whose cast was dropped (it was cancelled, or its task got lost) would stay "casting"
+    // forever, never moving or attacking again. Free it.
+    let actors_with_casts: HashSet<ObjectId> = instance
+        .queued_tasks
+        .iter()
+        .filter(|task| matches!(task.data, QueuedTaskData::CastAction { .. }))
+        .map(|task| task.from_actor_id)
+        .collect();
+    for (id, actor) in &mut instance.actors {
+        if let NetworkedActor::Npc { casting, .. } = actor
+            && *casting
+            && !actors_with_casts.contains(id)
+        {
+            tracing::warn!("Enemy {id:?} was casting without a queued cast, freeing it");
+            *casting = false;
+        }
+    }
 
     // const pass
     for (id, actor) in &instance.actors {
+        if !awake.contains(id) {
+            continue;
+        }
         if let NetworkedActor::Npc {
             navmesh_path: current_path,
             navmesh_path_lerp: current_path_lerp,
@@ -142,8 +198,12 @@ pub fn npc_behavior(
     let mut new_action_requests = Vec::new();
     let mut new_timeline_states = Vec::new();
 
+    super::watchdog::stage("npc_behavior: updating npcs");
     // mut pass
     for (id, actor) in &mut instance.actors {
+        if !awake.contains(id) {
+            continue;
+        }
         if let NetworkedActor::Npc {
             state,
             navmesh_path: current_path,
@@ -192,7 +252,9 @@ pub fn npc_behavior(
                         .character_data_flags
                         .contains(CharacterDataFlag::HOSTILE)
                 {
+                    super::watchdog::stage("npc_behavior: locking game data (enemies)");
                     let mut game_data = game_data.lock();
+                    super::watchdog::stage("npc_behavior: updating npcs");
                     let possible_enemies =
                         game_data.get_battalion_enemies(spawn.common.battalion as u32);
 
@@ -220,11 +282,12 @@ pub fn npc_behavior(
                     && Instant::now().duration_since(*last_wander_timestamp) > MOB_WANDER_TIME
                 {
                     // TODO: don't wander too far off
-                    *current_target = Some(NpcTarget::Position(
-                        instance
-                            .navmesh
-                            .find_wander_position(spawn.common.position.0),
-                    ));
+                    super::watchdog::stage("npc_behavior: find_wander_position");
+                    *current_target = instance
+                        .navmesh
+                        .find_wander_position(spawn.common.position.0)
+                        .map(NpcTarget::Position);
+                    super::watchdog::stage("npc_behavior: updating npcs");
                     *last_wander_timestamp = Instant::now();
                 }
 
@@ -282,10 +345,12 @@ pub fn npc_behavior(
 
                     let current_pos = spawn.common.position.0;
                     if needs_repath {
+                        super::watchdog::stage("npc_behavior: calculate_path");
                         let path: VecDeque<Vec3A> = instance
                             .navmesh
                             .calculate_path(current_pos, target_pos)
                             .into();
+                        super::watchdog::stage("npc_behavior: updating npcs");
 
                         *current_path = path.clone();
 
@@ -316,11 +381,9 @@ pub fn npc_behavior(
             if can_take_action && (*timeline_position % 2) == 0 {
                 // TODO: something worth thinking about is whether to simplify timeline_always_play, and have it always play anyway but skip Action points?
 
-                // NOTE: the "+ 0.5" is a hack to ensure the last timepoint is always counted
                 let timeline_position_seconds = *timeline_position / 2;
-                let real_timeline_position =
-                    timeline_position_seconds as f32 % (timeline.duration() as f32 + 0.5);
-                for timepoint in timeline.points_at(real_timeline_position as i32) {
+                let real_timeline_position = timeline.position_at(timeline_position_seconds);
+                for timepoint in timeline.points_at(real_timeline_position) {
                     match &timepoint.data {
                         TimepointData::Action { action_id, .. } => {
                             if spawn.common.target_id.object_id.is_valid() && can_take_action {
@@ -395,12 +458,14 @@ pub fn npc_behavior(
         }
     }
 
+    super::watchdog::stage("npc_behavior: sending moves");
     // inform clients of the NPCs new positions
     for (id, msg) in actor_moves {
         let mut network = network.lock();
         network.send_in_range_instance(id, instance, msg, DestinationNetwork::ZoneClients);
     }
 
+    super::watchdog::stage("npc_behavior: queuing actions");
     for (id, request, cast_time) in new_action_requests {
         if cast_time == 0.0 {
             instance.insert_task(
@@ -464,6 +529,7 @@ pub fn npc_behavior(
         }
     }
 
+    super::watchdog::stage("npc_behavior: hate list");
     // create hate list
     for (id, actor) in &instance.actors {
         if let NetworkedActor::Npc {

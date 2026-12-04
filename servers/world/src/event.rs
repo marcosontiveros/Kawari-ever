@@ -11,8 +11,8 @@ use kawari::{
 use crate::{
     ContentEventHandler, CraftingEventHandler, FateEventHandler, FishingEventHandler, GameData,
     GatheringEventHandler, GimmickAccessorEventHandler, GimmickBillEventHandler,
-    GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler, ShopEventHandler,
-    SpecialShopEventHandler, ZoneConnection,
+    GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler, PlacardEventHandler,
+    ShopEventHandler, SpecialShopEventHandler, WorldDatabase, ZoneConnection,
 };
 
 use super::lua::LuaPlayer;
@@ -36,7 +36,45 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
 
     async fn on_enter_trigger(&self, event: &Event, player: &mut LuaPlayer, arg: u32) {}
 
-    async fn on_talk(&self, event: &Event, target_id: ObjectTypeId, player: &mut LuaPlayer) {}
+    async fn on_talk(
+        &self,
+        event: &Event,
+        target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        connection: &mut ZoneConnection,
+    ) {
+    }
+
+    /// Whether this event wants to react to the player using `action_id` on `target_id` (a quest NPC
+    /// or object), which starts an `ActionResult` event. Must not change anything.
+    fn wants_action_result(
+        &self,
+        player: &mut LuaPlayer,
+        target_id: ObjectTypeId,
+        action_id: u32,
+    ) -> bool {
+        false
+    }
+
+    /// Called after `wants_action_result` said yes and the `ActionResult` event started.
+    async fn on_action_result(
+        &self,
+        event: &Event,
+        target_id: ObjectTypeId,
+        action_id: u32,
+        player: &mut LuaPlayer,
+    ) {
+    }
+
+    /// Called for each active quest when the player kills an enemy.
+    async fn on_enemy_killed(
+        &self,
+        event: &Event,
+        player: &mut LuaPlayer,
+        base_id: u32,
+        name_id: u32,
+    ) {
+    }
 
     async fn on_yield(
         &self,
@@ -72,6 +110,9 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
         player: &mut LuaPlayer,
     ) {
     }
+
+    /// When the EventAction (interaction bar) started with `player:event_action` finishes.
+    async fn on_event_action_finished(&self, event: &Event, player: &mut LuaPlayer) {}
 
     /// Condition to set (or unset) for this handler.
     fn condition(&self) -> Condition {
@@ -119,9 +160,18 @@ pub fn dispatch_event(
     game_data: Arc<Mutex<GameData>>,
     connection: &ZoneConnection,
     actor_id: ObjectId,
+    args2: Option<u32>,
+    database: Arc<Mutex<WorldDatabase>>,
 ) -> Option<Box<dyn EventHandler>> {
     let generic_lua_event = |path: &str| -> Option<Box<dyn EventHandler>> {
-        if let Some(event) = LuaEventHandler::new(handler_id, base_id, path, game_data.clone()) {
+        if let Some(event) = LuaEventHandler::new(
+            handler_id,
+            base_id,
+            path,
+            game_data.clone(),
+            args2,
+            database.clone(),
+        ) {
             Some(Box::new(event))
         } else {
             tracing::warn!("{path} was not found!");
@@ -144,7 +194,24 @@ pub fn dispatch_event(
             };
 
             let script_folder = folder_from_script_id(script_id);
-            let script_path = format!("events/quest/{script_folder}/{script_name}.lua");
+            let mut script_path = format!("events/quest/{script_folder}/{script_name}.lua");
+
+            // If there's no script with the quest's internal name, accept any script in the same folder
+            // ending in its id (like "SomeName_00111.lua"), for quests whose internal name we don't know.
+            let config = kawari::config::get_config();
+            if !std::fs::exists(config.filesystem.locate_script_file(&script_path)).unwrap_or(false)
+                && let Some(found) = find_script_by_id(
+                    &config
+                        .filesystem
+                        .locate_script_file(&format!("events/quest/{script_folder}")),
+                    script_id,
+                )
+            {
+                tracing::info!(
+                    "Using {found} for quest {script_name}, as there's no script with that name"
+                );
+                script_path = format!("events/quest/{script_folder}/{found}");
+            }
 
             generic_lua_event(&script_path)
         }
@@ -197,17 +264,24 @@ pub fn dispatch_event(
                 let mut game_data = game_data.lock();
                 script_name = game_data.get_custom_talk_name(handler_id.0);
             }
-            let Ok(script_id) = extract_script_id(&script_name) else {
-                tracing::error!(
-                    "Unable to obtain script id from script {script_name}, the event cannot continue!"
-                );
-                return None;
-            };
 
-            let script_folder = folder_from_script_id(script_id);
-            let script_path = format!("events/custom/{script_folder}/{script_name}.lua");
+            // First check if we need to run a Rust-based CustomTalk. Otherwise, onward to Lua.
+            match script_name.as_str() {
+                "CmnDefHousingSignboard_00135" => Some(Box::new(PlacardEventHandler::new())),
+                _ => {
+                    let Ok(script_id) = extract_script_id(&script_name) else {
+                        tracing::error!(
+                            "Unable to obtain script id from script {script_name}, the event cannot continue!"
+                        );
+                        return None;
+                    };
 
-            generic_lua_event(&script_path)
+                    let script_folder = folder_from_script_id(script_id);
+                    let script_path = format!("events/custom/{script_folder}/{script_name}.lua");
+
+                    generic_lua_event(&script_path)
+                }
+            }
         }
         HandlerType::GimmickAccessor => Some(Box::new(GimmickAccessorEventHandler::new())),
         HandlerType::GimmickBill => Some(Box::new(GimmickBillEventHandler::new())),
@@ -273,4 +347,14 @@ mod tests {
     fn test_folder_from_script_id() {
         assert_eq!(folder_from_script_id(327), "003");
     }
+}
+
+/// Finds a script in `directory` whose name ends in the given id, like "SomeName_00111.lua".
+fn find_script_by_id(directory: &str, script_id: u32) -> Option<String> {
+    let suffix = format!("_{script_id:05}.lua");
+    std::fs::read_dir(directory)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .find(|name| name.ends_with(&suffix))
 }

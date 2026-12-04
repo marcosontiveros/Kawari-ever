@@ -1,6 +1,9 @@
 //! Executing actions and other related functions.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use mlua::Function;
 use parking_lot::Mutex;
@@ -16,17 +19,27 @@ use crate::{
         network::{DestinationNetwork, NetworkState},
         task::QueuedTaskData,
     },
-    zone_connection::{BaseParameters, TeleportQuery},
+    zone_connection::BaseParameters,
 };
 use kawari::{
     common::{ANIMATION_LOCK_TIME, COMBO_TIMEOUT, CharacterMode, ObjectId, STRIKING_DUMMY_NAME_ID},
     config::get_config,
     ipc::zone::{
         ActionEffect, ActionRequest, ActionType, ActorControlCategory, BattleNpcSubKind,
-        CommonSpawn, EffectEntry, EffectResult, ObjectKind, ServerZoneIpcData,
+        CommonSpawn, DamageType, EffectEntry, EffectResult, ObjectKind, ServerZoneIpcData,
         ServerZoneIpcSegment, SpawnNpc, TargetEffect, TargetEffectKind,
     },
 };
+
+/// How often enemy attacks miss players. Retail captures show roughly 10-15%.
+const ENEMY_MISS_CHANCE: f32 = 0.12;
+/// How often players parry enemy attacks. Retail captures show roughly 10% for a Marauder.
+const PLAYER_PARRY_CHANCE: f32 = 0.10;
+/// How much a parry reduces the damage.
+const PARRY_REDUCTION_PERCENT: u32 = 20;
+
+/// How early an action can arrive before its recast is over without a warning, to allow for latency.
+const RECAST_TOLERANCE: Duration = Duration::from_millis(300);
 
 /// Process action-related messages.
 pub fn handle_action_messages(
@@ -36,16 +49,55 @@ pub fn handle_action_messages(
     msg: &ToServer,
 ) -> bool {
     if let ToServer::ActionRequest(from_id, from_actor_id, request) = msg {
-        let (category, cast_time);
+        let (category, cast_time, recast_ms, cooldown_group);
         {
             let mut game_data = game_data.lock();
             (category, cast_time) = game_data.get_casttime(request.action_id).unwrap();
+            if request.action_type == ActionType::Action {
+                recast_ms = game_data.get_action_recast_ms(request.action_id);
+                cooldown_group = game_data.get_action_cooldown_group(request.action_id);
+            } else {
+                recast_ms = 0;
+                cooldown_group = 0;
+            }
         }
 
         let mut data = data.lock();
         let Some(instance) = data.find_actor_instance_mut(*from_actor_id) else {
             return true;
         };
+
+        // Check the recast (for example 2.5 seconds for weaponskills like Heavy Swing and Maim).
+        // The client already waits for it, so for now this only warns, to spot actions that come too early.
+        if recast_ms > 0
+            && cooldown_group != 0
+            && let Some(NetworkedActor::Player {
+                parameters,
+                cooldowns_ready_at,
+                remove_cooldowns: false,
+                ..
+            }) = instance.find_actor_mut(*from_actor_id)
+        {
+            // Weaponskills and spells are shortened by skill/spell speed, like their cast time
+            let adjusted_recast_ms = parameters
+                .get_adjusted_cast_time(category, recast_ms)
+                .max(0);
+            let now = Instant::now();
+            if let Some(ready_at) = cooldowns_ready_at.get(&cooldown_group)
+                && now + RECAST_TOLERANCE < *ready_at
+            {
+                tracing::warn!(
+                    "Action {} used {} ms before its recast ({} ms) was over",
+                    request.action_id,
+                    (*ready_at - now).as_millis(),
+                    adjusted_recast_ms
+                );
+            }
+            cooldowns_ready_at.insert(
+                cooldown_group,
+                now + Duration::from_millis(adjusted_recast_ms as u64),
+            );
+        }
 
         let Some(actor) = instance.find_actor(*from_actor_id) else {
             return true;
@@ -113,6 +165,19 @@ pub fn execute_action(
         base_parameters: BaseParameters::default(),
         current_level: 0,
     };
+
+    // The cast (if any) is over once the action executes. Do this first, because the paths that return
+    // early below would otherwise leave an enemy "casting" forever, so it would never move or attack again.
+    {
+        let mut data = data.lock();
+        if let Some(instance) = data.find_actor_instance_mut(from_actor_id)
+            && let Some(NetworkedActor::Npc { casting, .. }) =
+                instance.find_actor_mut(from_actor_id)
+        {
+            *casting = false;
+        }
+    }
+
     // TODO: maybe move these misc effects to their own dedicated functions or something? I had some trouble remembering where this was
     // We need to set the player's mount id in their common spawn so both pillion works and also letting players see this existing actor's mount when they spawn.
     if request.action_type == ActionType::Mount {
@@ -191,15 +256,25 @@ pub fn execute_action(
             return;
         };
 
-        lua_player.player_data.teleport_query = match actor {
-            NetworkedActor::Player { teleport_query, .. } => teleport_query.clone(),
-            _ => TeleportQuery::default(),
-        };
-        lua_player.base_parameters = match actor {
-            NetworkedActor::Player { parameters, .. } => parameters.clone(),
-            NetworkedActor::Npc { parameters, .. } => parameters.clone(),
-            _ => BaseParameters::default(),
-        };
+        // Fill in the actor id: this is needed for things like teleporting to housing estates to work!
+        lua_player.player_data.character.actor_id = from_actor_id; // TODO: If this messes up NPCs in some fashion, it's okay to move it into the match below
+
+        match actor {
+            NetworkedActor::Player {
+                teleport_query,
+                parameters,
+                spawn,
+                ..
+            } => {
+                lua_player.player_data.teleport_query = teleport_query.clone();
+                lua_player.base_parameters = parameters.clone();
+                lua_player.player_data.character.content_id = spawn.content_id as i64;
+            }
+            NetworkedActor::Npc { parameters, .. } => {
+                lua_player.base_parameters = parameters.clone()
+            }
+            _ => {}
+        }
 
         common_spawn = actor.get_common_spawn().clone();
         lua_player.current_level = common_spawn.level;
@@ -223,7 +298,10 @@ pub fn execute_action(
     }
 
     // tell them the action results
+    super::watchdog::stage("execute_action: applying results");
     if let Some(mut effects_builder) = effects_builder {
+        let killed_enemy;
+
         // Update our internal data model to their new HP
         {
             let mut data = data.lock();
@@ -298,9 +376,11 @@ pub fn execute_action(
 
                 // Ensure we cancel any pending combo resets
                 // We *intentionally* cancel all combos here because they're mutually exclusive with each other.
+                // Only this actor's combo resets: keeping *only* those used to wipe every other task in the
+                // instance, like enemies' casts (they then stayed "casting" forever and never acted again).
                 instance.retain_tasks(|task| {
-                    task.from_actor_id == from_actor_id
-                        && matches!(task.data, QueuedTaskData::ResetCombo)
+                    !(task.from_actor_id == from_actor_id
+                        && matches!(task.data, QueuedTaskData::ResetCombo))
                 });
 
                 // Add a new combo reset
@@ -323,16 +403,53 @@ pub fn execute_action(
                     }));
             }
 
-            for effect in &mut effects_builder.effects {
+            // Enemies attacking players can miss, and players can parry, like in retail.
+            let enemy_attacks_player = matches!(
+                instance.find_actor(from_actor_id),
+                Some(NetworkedActor::Npc { .. })
+            ) && matches!(
+                instance.find_actor(request.target.object_id),
+                Some(NetworkedActor::Player { .. })
+            );
+            let mut parried_effects = Vec::new();
+
+            for (effect_index, effect) in effects_builder.effects.iter_mut().enumerate() {
+                if enemy_attacks_player
+                    && matches!(effect.0, TargetEffectKind::Damage { .. })
+                    && fastrand::f32() < ENEMY_MISS_CHANCE
+                {
+                    effect.0 = TargetEffectKind::Miss;
+                    continue;
+                }
+
                 match &mut effect.0 {
                     TargetEffectKind::Damage {
                         amount,
                         damage_element,
+                        damage_type,
                         ..
                     } => {
                         let Some(actor) = instance.find_actor_mut(request.target.object_id) else {
                             continue;
                         };
+
+                        // Players reduce the damage they take with their defense.
+                        // Enemies have no defense stat in this formula, like in the community's.
+                        if let NetworkedActor::Player { parameters, .. } = actor
+                            && !matches!(
+                                damage_type,
+                                DamageType::Magic | DamageType::Unique | DamageType::LimitBreak
+                            )
+                        {
+                            *amount = parameters.mitigate_physical_damage(*amount);
+                        }
+
+                        if enemy_attacks_player && fastrand::f32() < PLAYER_PARRY_CHANCE {
+                            *amount =
+                                (*amount as u32 * (100 - PARRY_REDUCTION_PERCENT) / 100) as u16;
+                            parried_effects.push(effect_index);
+                        }
+
                         let common_spawn = actor.get_common_spawn_mut();
                         if common_spawn.name_id != STRIKING_DUMMY_NAME_ID {
                             common_spawn.health_points =
@@ -473,6 +590,59 @@ pub fn execute_action(
                 }
             }
 
+            // If this action is about to kill an enemy, remember which one, so the attacker's quests can count it.
+            // Parried hits use a different effect, with the same parameters as the damage they replace
+            for effect_index in parried_effects {
+                if let TargetEffectKind::Damage {
+                    amount,
+                    damage_type,
+                    damage_element,
+                    ..
+                } = effects_builder.effects[effect_index].0
+                {
+                    effects_builder.effects[effect_index].0 = TargetEffectKind::Unknown {
+                        magic: 6,
+                        param0: 0,
+                        param1: ((damage_element as u8) << 4) | damage_type as u8,
+                        param2: 0xF1,
+                        param3: 0,
+                        param4: 0,
+                        value: amount,
+                    };
+                }
+            }
+
+            killed_enemy = match instance.find_actor(request.target.object_id) {
+                Some(NetworkedActor::Npc { spawn, .. })
+                    if spawn.common.health_points == 0
+                        && spawn.common.mode != CharacterMode::Dead =>
+                {
+                    Some((spawn.common.base_id, spawn.common.name_id))
+                }
+                _ => None,
+            };
+
+            // Like retail, the enemy is "defeated" (message, EXP, quest progress) 2 seconds after it dies
+            if let Some((base_id, name_id)) = killed_enemy {
+                let level = instance
+                    .find_actor(request.target.object_id)
+                    .map(|actor| actor.get_common_spawn().level)
+                    .unwrap_or(1);
+                instance.insert_task(
+                    ClientId::default(),
+                    from_actor_id,
+                    ENEMY_DEFEATED_DELAY,
+                    QueuedTaskData::EnemyDefeated {
+                        enemy_actor_id: request.target.object_id,
+                        killer_actor_id: from_actor_id,
+                        base_id,
+                        name_id,
+                        level,
+                    },
+                );
+            }
+
+            super::watchdog::stage("execute_action: update_actor_hp_mp");
             update_actor_hp_mp(network.clone(), instance, request.target.object_id);
         }
 
@@ -970,3 +1140,6 @@ pub fn execute_ornament_action(
 
     None
 }
+
+/// How long after dying an enemy is defeated (the message, EXP and quest progress), from a retail capture.
+const ENEMY_DEFEATED_DELAY: std::time::Duration = std::time::Duration::from_secs(2);

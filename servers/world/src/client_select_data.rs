@@ -196,7 +196,6 @@ mod tests {
         assert_eq!(chara_make.unk9, 0);
         assert_eq!(chara_make.zone_id, 182);
         assert_eq!(chara_make.content_finder_condition, 0);
-        // TODO: test customize data
         assert_eq!(chara_make.model_main_weapon, 4297785545);
         assert_eq!(chara_make.model_sub_weapon, 0);
         assert_eq!(

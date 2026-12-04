@@ -8,17 +8,22 @@ SCENE_HAVE_AETHERNET_ACCESS = 00003 -- "you have aethernet access" message and v
 SCENE_00100                 = 00000 -- "According to the message engraved in the base, special permission is required to use this aetheryte." (Eulmore-specific)
 SCENE_00200                 = 00200 -- "The aetheryte has ceased functioning." (Eulmore-specific)
 
+-- EventAction 19: "Attuning", 5 second bar, retail shows it before attuning
+ATTUNE_EVENT_ACTION = 19
+
 function aetheryteId()
     return EVENT_ID & 0xFFFF
 end
 
 function onTalk(target, player)
     if not player:has_aetheryte(aetheryteId()) then
-        -- TODO: play attunement animation
-        player:unlock_aetheryte(1, aetheryteId())
+        -- Like retail: the first time only attunes (the "Attuning" bar, then "you have aethernet access"
+        -- and its effect), the menu shows up from the next time on. See onEventActionFinished.
+        player:event_action(ATTUNE_EVENT_ACTION)
+        return
     end
 
-    player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {0})
+    player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR | NO_DEFAULT_CAMERA, {})
 end
 
 function onReturn(scene, results, player)
@@ -36,4 +41,10 @@ function onReturn(scene, results, player)
     end
 
     player:finish_event()
+end
+
+function onEventActionFinished(player)
+    -- TODO: retail sends 0 for the first shard and 1 for the second one, the meaning is unknown.
+    player:unlock_aetheryte(1, aetheryteId())
+    player:play_scene(SCENE_HAVE_AETHERNET_ACCESS, HIDE_HOTBAR | NO_DEFAULT_CAMERA, {0})
 end

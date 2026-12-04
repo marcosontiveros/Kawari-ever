@@ -10,7 +10,7 @@ use std::{
 use tokio::sync::mpsc::Receiver;
 
 use crate::{
-    GameData, Navmesh,
+    GameData, Navmesh, WorldDatabase,
     lua::KawariLua,
     server::{
         action::{execute_action, handle_action_messages},
@@ -45,7 +45,7 @@ use kawari::{
     common::{
         AUTO_ATTACK_RATE, CharacterMode, DEAD_DESPAWN_TIME, MAX_SPAWNED_ACTORS,
         MAX_SPAWNED_OBJECTS, MOB_RESPAWN_TIME, ObjectId, ObjectTypeId, ObjectTypeKind, Position,
-        WarpType, determine_initial_pop_range, euler_to_direction,
+        WarpType, auto_attack_range, determine_initial_pop_range, euler_to_direction, is_facing,
     },
     config::get_config,
     ipc::zone::{
@@ -74,7 +74,9 @@ mod npc_behavior;
 mod social;
 mod spawn_allocator;
 mod task;
+mod watchdog;
 mod zone;
+pub use zone::MapRange;
 
 #[derive(Default, Debug, Clone)]
 struct ClientState {
@@ -114,6 +116,7 @@ impl WorldServer {
         {
             self.instances
                 .push(Instance::new(zone_id, query, game_data, lua));
+            return self.instances.last_mut().unwrap();
         }
 
         self.instances
@@ -190,15 +193,19 @@ impl WorldServer {
     }
 
     /// Removes instances without players in them, which wastes resources.
+    /// Instances that are generating their navmesh are kept around until it's done.
     fn cleanup_dead_instances(&mut self) {
         self.instances.retain(|instance| {
-            matches!(
-                instance.generate_navmesh,
-                NavmeshGenerationStep::None | NavmeshGenerationStep::Needed(..)
-            ) && instance
+            let has_players = instance
                 .actors
                 .iter()
-                .any(|x| matches!(x.1, NetworkedActor::Player { .. }))
+                .any(|x| matches!(x.1, NetworkedActor::Player { .. }));
+            let generating_navmesh = matches!(
+                instance.generate_navmesh,
+                NavmeshGenerationStep::Started(..)
+            );
+
+            has_players || generating_navmesh
         });
     }
 }
@@ -217,6 +224,7 @@ fn server_logic_tick(
         let rested_exp_counter = data.rested_exp_counter;
         let party_positions_counter = data.party_positions_counter;
 
+        watchdog::stage("server_logic_tick: cleanup_dead_instances");
         data.cleanup_dead_instances();
 
         // Send a periodic update to all parties about where their members are in the world.
@@ -228,12 +236,25 @@ fn server_logic_tick(
 
         for instance in &mut data.instances {
             let mut haters = HashMap::new();
+            watchdog::stage("npc_behavior");
+            let npc_start = Instant::now();
             npc_behavior::npc_behavior(network.clone(), game_data.clone(), instance, &mut haters);
+            let npc_time = npc_start.elapsed();
+            if npc_time > Duration::from_millis(250) {
+                tracing::warn!(
+                    "npc_behavior took {} ms for territory {} ({} actors)",
+                    npc_time.as_millis(),
+                    instance.zone.id,
+                    instance.actors.len()
+                );
+            }
+            watchdog::stage("server_logic_tick: player area checks");
 
             let mut actors_now_gimmick_jumping = Vec::new();
             let mut actors_now_inside_instance_exits = Vec::new();
             let mut actors_now_outside_instance_entrances = Vec::new();
             let mut actors_autoattacking = Vec::new();
+            let mut actors_stop_autoattacking = Vec::new();
 
             // Player area stuffs
             for (id, actor) in &instance.actors {
@@ -301,12 +322,31 @@ fn server_logic_tick(
                 };
 
                 // TODO: find a better place for this
-                if autoattack_target.is_some() {
-                    // Schedule any pending auto-attacks:
-                    let should_auto_attack =
-                        (*autoattack_timing % (AUTO_ATTACK_RATE + 1)) == AUTO_ATTACK_RATE;
-                    if should_auto_attack {
-                        actors_autoattacking.push(*id);
+                if let Some(target_id) = autoattack_target {
+                    // Stop auto-attacking if the target is gone or dead.
+                    let target = instance.find_actor(*target_id);
+                    let target_alive = target.is_some_and(|target| {
+                        let common = target.get_common_spawn();
+                        common.health_points > 0 && common.mode != CharacterMode::Dead
+                    });
+
+                    if !target_alive {
+                        actors_stop_autoattacking.push(*id);
+                    } else if let Some(target) = target {
+                        // Schedule any pending auto-attacks:
+                        let should_auto_attack =
+                            (*autoattack_timing % (AUTO_ATTACK_RATE + 1)) == AUTO_ATTACK_RATE;
+
+                        // Like retail, out of range or facing away just skips the swing without turning auto-attack off.
+                        let common = actor.get_common_spawn();
+                        let in_range = Vec3A::distance(actor.position().0, target.position().0)
+                            <= auto_attack_range(common.class_job);
+                        let facing =
+                            is_facing(actor.position().0, common.rotation, target.position().0);
+
+                        if should_auto_attack && in_range && facing {
+                            actors_autoattacking.push(*id);
+                        }
                     }
                 }
 
@@ -560,6 +600,26 @@ fn server_logic_tick(
                 }
             }
 
+            // Turn off auto-attack for players whose target died or disappeared
+            for actor in &actors_stop_autoattacking {
+                if let Some(NetworkedActor::Player {
+                    autoattack_target, ..
+                }) = instance.find_actor_mut(*actor)
+                {
+                    *autoattack_target = None;
+                }
+
+                let mut network = network.lock();
+                network.send_to_by_actor_id(
+                    *actor,
+                    FromServer::ActorControl(
+                        *actor,
+                        ActorControlCategory::SetAutoAttack { auto_attack: false },
+                    ),
+                    DestinationNetwork::ZoneClients,
+                );
+            }
+
             // Process any auto-attacks
             for actor in &actors_autoattacking {
                 let Some(NetworkedActor::Player {
@@ -725,7 +785,9 @@ fn server_logic_tick(
             }
 
             // Process any director tasks for this instance.
+            watchdog::stage("director_tick");
             director_tick(network.clone(), instance, game_data.clone());
+            watchdog::stage("fate_tick");
             fate_tick(network.clone(), instance, game_data.clone());
         }
         // Ensure the rested EXP counter only happens every 10 seconds.
@@ -741,6 +803,7 @@ fn server_logic_tick(
         }
     }
 
+    watchdog::stage("server_logic_tick: updating hp/mp");
     for id in actors_to_update_hp_mp {
         let mut data = data.lock();
         let instance = data.find_actor_instance_mut(id).unwrap();
@@ -771,6 +834,7 @@ pub async fn server_main_loop(
     game_data: GameData,
     parties: HashMap<u64, Party>,
     linkshells: HashMap<u64, Vec<ObjectId>>,
+    database: Arc<Mutex<WorldDatabase>>,
     mut recv: Receiver<ToServer>,
 ) -> Result<(), std::io::Error> {
     let data = Arc::new(Mutex::new(WorldServer::default()));
@@ -785,284 +849,32 @@ pub async fn server_main_loop(
     // Run Init.lua and set up other Lua state
     {
         let mut lua = lua.lock();
-        if let Err(err) = lua.init(game_data.clone()) {
+        if let Err(err) = lua.init(game_data.clone(), database.clone()) {
             tracing::warn!("Failed to load Init.lua: {:?}", err);
         }
     }
 
-    {
-        let data = data.clone();
-        let network = network.clone();
-        let game_data = game_data.clone();
-        let lua = lua.clone();
-        tokio::task::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(500)); // Be careful when changing this, as the rested EXP may become whacky.
-            interval.tick().await;
-            loop {
-                interval.tick().await;
+    watchdog::spawn();
 
-                // Execute general server logic
-                server_logic_tick(
-                    data.clone(),
-                    network.clone(),
-                    game_data.clone(),
-                    lua.clone(),
-                );
+    // The tick runs in the same task as the message handling below, never at the same time.
+    // Both lock the world data and the network state, and they don't always do it in the same order,
+    // so running them in parallel could deadlock (the server tick would freeze).
+    let mut interval = tokio::time::interval(Duration::from_millis(500)); // Be careful when changing this, as the rested EXP may become whacky.
+    interval.tick().await;
 
-                // Execute list of queued tasks
-                {
-                    let mut tasks_to_execute = Vec::new();
-
-                    // Gather list of tasks to execute
-                    {
-                        let mut data = data.lock();
-                        for (i, instance) in data.instances.iter_mut().enumerate() {
-                            for task in &instance
-                                .queued_tasks
-                                .extract_if(.., |x| x.point <= Instant::now())
-                                .collect::<Vec<_>>()
-                            {
-                                tasks_to_execute.push((i, task.clone()));
-                            }
-                        }
-                    }
-
-                    for (instance_index, task) in &tasks_to_execute {
-                        match &task.data {
-                            QueuedTaskData::CastAction { request, .. } => {
-                                execute_action(
-                                    network.clone(),
-                                    data.clone(),
-                                    game_data.clone(),
-                                    lua.clone(),
-                                    task.from_id,
-                                    task.from_actor_id,
-                                    request.clone(),
-                                );
-                            }
-                            QueuedTaskData::LoseStatusEffect {
-                                effect_id,
-                                effect_param,
-                                effect_source_actor_id,
-                            } => {
-                                remove_effect(
-                                    network.clone(),
-                                    data.clone(),
-                                    lua.clone(),
-                                    task.from_id,
-                                    task.from_actor_id,
-                                    *effect_id,
-                                    *effect_param,
-                                    *effect_source_actor_id,
-                                );
-                            }
-                            QueuedTaskData::DeadFadeOut {
-                                actor_id,
-                                respawn_layout_id,
-                            } => {
-                                let mut network = network.lock();
-
-                                let mut data = data.lock();
-                                if let Some(instance) = data.instances.get_mut(*instance_index) {
-                                    network.send_ac_in_range_instance(
-                                        instance,
-                                        *actor_id,
-                                        ActorControlCategory::DeadFadeOut,
-                                    );
-
-                                    instance.insert_task(
-                                        ClientId::default(),
-                                        ObjectId::default(),
-                                        DEAD_DESPAWN_TIME,
-                                        QueuedTaskData::DeadDespawn {
-                                            actor_id: *actor_id,
-                                            respawn_layout_id: *respawn_layout_id,
-                                        },
-                                    );
-                                } else {
-                                    tracing::warn!(
-                                        "Could not find instance to dead fade out {actor_id}?!"
-                                    );
-                                }
-                            }
-                            QueuedTaskData::DeadDespawn {
-                                actor_id,
-                                respawn_layout_id,
-                            } => {
-                                // despawn
-                                let mut data = data.lock();
-                                if let Some(instance) = data.find_actor_instance_mut(*actor_id) {
-                                    let mut network = network.lock();
-                                    network.remove_actor(instance, *actor_id);
-
-                                    if let Some(layout_id) = respawn_layout_id {
-                                        instance.insert_task(
-                                            ClientId::default(),
-                                            ObjectId::default(),
-                                            MOB_RESPAWN_TIME,
-                                            QueuedTaskData::RespawnMob {
-                                                layout_id: *layout_id,
-                                            },
-                                        );
-                                    }
-                                }
-                            }
-                            QueuedTaskData::CastEventAction { target } => {
-                                let mut data = data.lock();
-                                if let Some(instance) =
-                                    data.find_actor_instance_mut(task.from_actor_id)
-                                    && let Some(director) = &mut instance.directors.first_mut()
-                                {
-                                    director.event_action_cast(task.from_actor_id, *target);
-                                }
-                            }
-                            QueuedTaskData::FishBite => {
-                                let mut network = network.lock();
-                                network.send_to(
-                                    task.from_id,
-                                    FromServer::FishBite,
-                                    DestinationNetwork::ZoneClients,
-                                );
-                            }
-                            QueuedTaskData::SealBossWall { id, place_name } => {
-                                let mut data = data.lock();
-                                if let Some(instance) =
-                                    data.find_actor_instance_mut(task.from_actor_id)
-                                    && let Some(director) = &mut instance.directors.first_mut()
-                                {
-                                    director.seal_boss_wall(*id, *place_name);
-                                }
-                            }
-                            QueuedTaskData::PacketSegment { segment } => {
-                                let mut network = network.lock();
-                                network.send_to(
-                                    task.from_id,
-                                    FromServer::PacketSegment(segment.clone(), task.from_actor_id),
-                                    DestinationNetwork::ZoneClients,
-                                );
-                            }
-                            QueuedTaskData::WarpToPopRange { zone_id, id } => {
-                                let mut data = data.lock();
-                                let mut network = network.lock();
-                                let mut game_data = game_data.lock();
-                                let lua = lua.lock();
-
-                                change_zone_warp_to_pop_range(
-                                    &mut data,
-                                    &mut network,
-                                    &mut game_data,
-                                    &lua,
-                                    *zone_id,
-                                    *id,
-                                    task.from_actor_id,
-                                    WarpType::Normal,
-                                    0,
-                                    None,
-                                );
-                            }
-                            QueuedTaskData::ResetCombo => {
-                                let mut data = data.lock();
-                                if let Some(instance) =
-                                    data.find_actor_instance_mut(task.from_actor_id)
-                                    && let Some(NetworkedActor::Player {
-                                        last_combo_action,
-                                        combo_sequence,
-                                        ..
-                                    }) = instance.find_actor_mut(task.from_actor_id)
-                                {
-                                    *last_combo_action = 0;
-                                    *combo_sequence = 0;
-                                }
-                            }
-                            QueuedTaskData::RespawnMob { layout_id } => {
-                                let mut data = data.lock();
-                                if let Some(instance) = data.instances.get_mut(*instance_index)
-                                    && let Some(npc) = instance.zone.get_battle_npc(*layout_id)
-                                {
-                                    let actor_id = ObjectId(fastrand::u32(..));
-                                    let config = get_config();
-                                    let mut game_data = game_data.lock();
-                                    instance.insert_npc(actor_id, npc, &config, &mut game_data);
-                                }
-                            }
-                            QueuedTaskData::EndFate { fate_id } => {
-                                let mut data = data.lock();
-                                let mut ended_ac = None;
-                                let mut unk10_ac = None;
-                                if let Some(instance) = data.instances.get_mut(*instance_index) {
-                                    if let Some(fate_instance) =
-                                        instance.fates.iter_mut().find(|x| x.fate_id == *fate_id)
-                                    {
-                                        ended_fate(fate_instance);
-                                        ended_ac = Some(fate_instance.create_fate_init_ac());
-
-                                        unk10_fate(fate_instance);
-                                        unk10_ac = Some(fate_instance.create_fate_init_ac());
-                                    }
-
-                                    // Remove the instance
-                                    instance.fates.retain(|x| x.fate_id != *fate_id);
-                                }
-
-                                if let Some(instance) = data.instances.get(*instance_index)
-                                    && let Some(ended_ac) = ended_ac
-                                    && let Some(unk10_ac) = unk10_ac
-                                {
-                                    let mut network = network.lock();
-                                    network.send_to_instance(
-                                        ObjectId::default(),
-                                        instance,
-                                        FromServer::ActorControlSelf(ended_ac),
-                                        DestinationNetwork::ZoneClients,
-                                    );
-                                    network.send_to_instance(
-                                        ObjectId::default(),
-                                        instance,
-                                        FromServer::ActorControlSelf(unk10_ac),
-                                        DestinationNetwork::ZoneClients,
-                                    );
-                                    network.send_to_instance(
-                                        ObjectId::default(),
-                                        instance,
-                                        FromServer::FATEComplete,
-                                        DestinationNetwork::ZoneClients,
-                                    );
-                                }
-
-                                // Fill in the FATE slot
-                                if let Some(instance) = data.instances.get_mut(*instance_index) {
-                                    let mut network = network.lock();
-                                    let mut game_data = game_data.lock();
-                                    let lua = lua.lock();
-                                    start_next_fate(&mut network, &mut game_data, &lua, instance);
-                                }
-                            }
-                            QueuedTaskData::TerminateDirector { handler_id } => {
-                                let mut data = data.lock();
-                                if let Some(instance) = data.instances.get_mut(*instance_index) {
-                                    instance.directors.retain(|x| x.id != *handler_id);
-
-                                    let mut network = network.lock();
-                                    network.send_to_instance(
-                                        ObjectId::default(),
-                                        instance,
-                                        FromServer::ActorControlSelf(
-                                            ActorControlCategory::TerminateDirector {
-                                                handler_id: *handler_id,
-                                            },
-                                        ),
-                                        DestinationNetwork::ZoneClients,
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
+    loop {
+        watchdog::stage("waiting for next tick or message");
+        let msg = tokio::select! {
+            _ = interval.tick() => {
+                run_server_tick(&data, &network, &game_data, &lua);
+                continue;
             }
-        });
-    }
-
-    while let Some(msg) = recv.recv().await {
+            msg = recv.recv() => msg,
+        };
+        let Some(msg) = msg else {
+            break;
+        };
+        watchdog::stage_message(&msg);
         let mut to_remove = Vec::new();
 
         let mut handled = handle_chat_messages(
@@ -1149,8 +961,9 @@ pub async fn server_main_loop(
                     from_id,
                     from_actor_id,
                     zone_id,
-                    mut position,
-                    mut rotation,
+                    query,
+                    position,
+                    rotation,
                     city_state_opening,
                 ) => {
                     tracing::info!("Player {from_id:?} is spawning into zone {zone_id}....");
@@ -1160,15 +973,7 @@ pub async fn server_main_loop(
                     let mut game_data = game_data.lock();
                     let lua = lua.lock();
 
-                    let instance = data.ensure_exists(
-                        &mut network,
-                        &mut game_data,
-                        &lua,
-                        from_actor_id,
-                        zone_id,
-                        &mut position,
-                        &mut rotation,
-                    );
+                    let instance = data.ensure_exists_query(&mut game_data, &lua, zone_id, query);
                     instance.insert_empty_actor(from_actor_id);
 
                     let exit_position;
@@ -2273,13 +2078,7 @@ pub async fn server_main_loop(
                         tracing::warn!("Failed to find zone id for content?!");
                     }
                 }
-                ToServer::LeaveContent(
-                    from_client_id,
-                    from_actor_id,
-                    old_zone_id,
-                    mut old_position,
-                    mut old_rotation,
-                ) => {
+                ToServer::LeaveContent(from_client_id, from_actor_id, mut old_location) => {
                     let mut data = data.lock();
                     let mut network = network.lock();
 
@@ -2296,17 +2095,17 @@ pub async fn server_main_loop(
                             &mut game_data,
                             &lua,
                             from_actor_id,
-                            old_zone_id,
-                            &mut old_position,
-                            &mut old_rotation,
+                            old_location.zone_id,
+                            &mut old_location.position,
+                            &mut old_location.rotation,
                         );
                     }
 
                     instance.insert_empty_actor(from_actor_id);
 
                     let msg = FromServer::ChangeZone(
-                        old_position,
-                        old_rotation,
+                        old_location.position,
+                        old_location.rotation,
                         instance
                             .zone
                             .to_lua_zone(instance.weather_id, instance.query),
@@ -2405,9 +2204,22 @@ pub async fn server_main_loop(
                         QueuedTaskData::FishBite,
                     );
                 }
+                ToServer::EventActionTimer(from_client_id, from_actor_id, duration) => {
+                    let mut data = data.lock();
+                    let Some(instance) = data.find_actor_instance_mut(from_actor_id) else {
+                        continue;
+                    };
+
+                    instance.insert_task(
+                        from_client_id,
+                        from_actor_id,
+                        duration,
+                        QueuedTaskData::PlayerEventActionFinished,
+                    );
+                }
                 ToServer::ReloadScripts => {
                     let mut lua = lua.lock();
-                    if let Err(err) = lua.init(game_data.clone()) {
+                    if let Err(err) = lua.init(game_data.clone(), database.clone()) {
                         tracing::warn!("Failed to load Init.lua: {:?}", err);
                     }
                 }
@@ -2644,4 +2456,313 @@ pub async fn server_main_loop(
         }
     }
     Ok(())
+}
+
+/// Runs one server tick: general server logic, then the queued tasks that are due.
+fn run_server_tick(
+    data: &Arc<Mutex<WorldServer>>,
+    network: &Arc<Mutex<NetworkState>>,
+    game_data: &Arc<Mutex<GameData>>,
+    lua: &Arc<Mutex<KawariLua>>,
+) {
+    // Execute general server logic
+    watchdog::stage("server_logic_tick");
+    let tick_start = Instant::now();
+    server_logic_tick(
+        data.clone(),
+        network.clone(),
+        game_data.clone(),
+        lua.clone(),
+    );
+    let logic_time = tick_start.elapsed();
+
+    // Execute list of queued tasks
+    {
+        let mut tasks_to_execute = Vec::new();
+
+        // Gather list of tasks to execute
+        watchdog::stage("gathering queued tasks");
+        {
+            let mut data = data.lock();
+            for (i, instance) in data.instances.iter_mut().enumerate() {
+                for task in &instance
+                    .queued_tasks
+                    .extract_if(.., |x| x.point <= Instant::now())
+                    .collect::<Vec<_>>()
+                {
+                    tasks_to_execute.push((i, task.clone()));
+                }
+            }
+        }
+
+        for (instance_index, task) in &tasks_to_execute {
+            watchdog::stage(task.data.name());
+            match &task.data {
+                QueuedTaskData::CastAction { request, .. } => {
+                    execute_action(
+                        network.clone(),
+                        data.clone(),
+                        game_data.clone(),
+                        lua.clone(),
+                        task.from_id,
+                        task.from_actor_id,
+                        request.clone(),
+                    );
+                }
+                QueuedTaskData::LoseStatusEffect {
+                    effect_id,
+                    effect_param,
+                    effect_source_actor_id,
+                } => {
+                    remove_effect(
+                        network.clone(),
+                        data.clone(),
+                        lua.clone(),
+                        task.from_id,
+                        task.from_actor_id,
+                        *effect_id,
+                        *effect_param,
+                        *effect_source_actor_id,
+                    );
+                }
+                QueuedTaskData::DeadFadeOut {
+                    actor_id,
+                    respawn_layout_id,
+                } => {
+                    let mut network = network.lock();
+
+                    let mut data = data.lock();
+                    if let Some(instance) = data.instances.get_mut(*instance_index) {
+                        network.send_ac_in_range_instance(
+                            instance,
+                            *actor_id,
+                            ActorControlCategory::DeadFadeOut,
+                        );
+
+                        instance.insert_task(
+                            ClientId::default(),
+                            ObjectId::default(),
+                            DEAD_DESPAWN_TIME,
+                            QueuedTaskData::DeadDespawn {
+                                actor_id: *actor_id,
+                                respawn_layout_id: *respawn_layout_id,
+                            },
+                        );
+                    } else {
+                        tracing::warn!("Could not find instance to dead fade out {actor_id}?!");
+                    }
+                }
+                QueuedTaskData::DeadDespawn {
+                    actor_id,
+                    respawn_layout_id,
+                } => {
+                    // despawn
+                    let mut data = data.lock();
+                    if let Some(instance) = data.find_actor_instance_mut(*actor_id) {
+                        let mut network = network.lock();
+                        network.remove_actor(instance, *actor_id);
+
+                        if let Some(layout_id) = respawn_layout_id {
+                            instance.insert_task(
+                                ClientId::default(),
+                                ObjectId::default(),
+                                MOB_RESPAWN_TIME,
+                                QueuedTaskData::RespawnMob {
+                                    layout_id: *layout_id,
+                                },
+                            );
+                        }
+                    }
+                }
+                QueuedTaskData::CastEventAction { target } => {
+                    let mut data = data.lock();
+                    if let Some(instance) = data.find_actor_instance_mut(task.from_actor_id)
+                        && let Some(director) = &mut instance.directors.first_mut()
+                    {
+                        director.event_action_cast(task.from_actor_id, *target);
+                    }
+                }
+                QueuedTaskData::EnemyDefeated {
+                    enemy_actor_id,
+                    killer_actor_id,
+                    base_id,
+                    name_id,
+                    level,
+                } => {
+                    let mut network = network.lock();
+                    let data = data.lock();
+                    if let Some(instance) = data.instances.get(*instance_index) {
+                        // "You defeat the ..."
+                        network.send_ac_in_range_instance(
+                            instance,
+                            *enemy_actor_id,
+                            ActorControlCategory::Defeated {
+                                id1: *killer_actor_id,
+                                id2: *killer_actor_id,
+                            },
+                        );
+                    }
+                    network.send_to_by_actor_id(
+                        *killer_actor_id,
+                        FromServer::EnemyKilled(*base_id, *name_id, *enemy_actor_id, *level),
+                        DestinationNetwork::ZoneClients,
+                    );
+                }
+                QueuedTaskData::PlayerEventActionFinished => {
+                    let mut network = network.lock();
+                    network.send_to(
+                        task.from_id,
+                        FromServer::EventActionFinished,
+                        DestinationNetwork::ZoneClients,
+                    );
+                }
+                QueuedTaskData::FishBite => {
+                    let mut network = network.lock();
+                    network.send_to(
+                        task.from_id,
+                        FromServer::FishBite,
+                        DestinationNetwork::ZoneClients,
+                    );
+                }
+                QueuedTaskData::SealBossWall { id, place_name } => {
+                    let mut data = data.lock();
+                    if let Some(instance) = data.find_actor_instance_mut(task.from_actor_id)
+                        && let Some(director) = &mut instance.directors.first_mut()
+                    {
+                        director.seal_boss_wall(*id, *place_name);
+                    }
+                }
+                QueuedTaskData::PacketSegment { segment } => {
+                    let mut network = network.lock();
+                    network.send_to(
+                        task.from_id,
+                        FromServer::PacketSegment(segment.clone(), task.from_actor_id),
+                        DestinationNetwork::ZoneClients,
+                    );
+                }
+                QueuedTaskData::WarpToPopRange { zone_id, id } => {
+                    let mut data = data.lock();
+                    let mut network = network.lock();
+                    let mut game_data = game_data.lock();
+                    let lua = lua.lock();
+
+                    change_zone_warp_to_pop_range(
+                        &mut data,
+                        &mut network,
+                        &mut game_data,
+                        &lua,
+                        *zone_id,
+                        *id,
+                        task.from_actor_id,
+                        WarpType::Normal,
+                        0,
+                        None,
+                    );
+                }
+                QueuedTaskData::ResetCombo => {
+                    let mut data = data.lock();
+                    if let Some(instance) = data.find_actor_instance_mut(task.from_actor_id)
+                        && let Some(NetworkedActor::Player {
+                            last_combo_action,
+                            combo_sequence,
+                            ..
+                        }) = instance.find_actor_mut(task.from_actor_id)
+                    {
+                        *last_combo_action = 0;
+                        *combo_sequence = 0;
+                    }
+                }
+                QueuedTaskData::RespawnMob { layout_id } => {
+                    let mut data = data.lock();
+                    if let Some(instance) = data.instances.get_mut(*instance_index)
+                        && let Some(npc) = instance.zone.get_battle_npc(*layout_id)
+                    {
+                        let actor_id = ObjectId(fastrand::u32(..));
+                        let config = get_config();
+                        let mut game_data = game_data.lock();
+                        instance.insert_npc(actor_id, npc, &config, &mut game_data);
+                    }
+                }
+                QueuedTaskData::EndFate { fate_id } => {
+                    let mut data = data.lock();
+                    let mut ended_ac = None;
+                    let mut unk10_ac = None;
+                    if let Some(instance) = data.instances.get_mut(*instance_index) {
+                        if let Some(fate_instance) =
+                            instance.fates.iter_mut().find(|x| x.fate_id == *fate_id)
+                        {
+                            ended_fate(fate_instance);
+                            ended_ac = Some(fate_instance.create_fate_init_ac());
+
+                            unk10_fate(fate_instance);
+                            unk10_ac = Some(fate_instance.create_fate_init_ac());
+                        }
+
+                        // Remove the instance
+                        instance.fates.retain(|x| x.fate_id != *fate_id);
+                    }
+
+                    if let Some(instance) = data.instances.get(*instance_index)
+                        && let Some(ended_ac) = ended_ac
+                        && let Some(unk10_ac) = unk10_ac
+                    {
+                        let mut network = network.lock();
+                        network.send_to_instance(
+                            ObjectId::default(),
+                            instance,
+                            FromServer::ActorControlSelf(ended_ac),
+                            DestinationNetwork::ZoneClients,
+                        );
+                        network.send_to_instance(
+                            ObjectId::default(),
+                            instance,
+                            FromServer::ActorControlSelf(unk10_ac),
+                            DestinationNetwork::ZoneClients,
+                        );
+                        network.send_to_instance(
+                            ObjectId::default(),
+                            instance,
+                            FromServer::FATEComplete,
+                            DestinationNetwork::ZoneClients,
+                        );
+                    }
+
+                    // Fill in the FATE slot
+                    if let Some(instance) = data.instances.get_mut(*instance_index) {
+                        let mut network = network.lock();
+                        let mut game_data = game_data.lock();
+                        let lua = lua.lock();
+                        start_next_fate(&mut network, &mut game_data, &lua, instance);
+                    }
+                }
+                QueuedTaskData::TerminateDirector { handler_id } => {
+                    let mut data = data.lock();
+                    if let Some(instance) = data.instances.get_mut(*instance_index) {
+                        instance.directors.retain(|x| x.id != *handler_id);
+
+                        let mut network = network.lock();
+                        network.send_to_instance(
+                            ObjectId::default(),
+                            instance,
+                            FromServer::ActorControlSelf(ActorControlCategory::TerminateDirector {
+                                handler_id: *handler_id,
+                            }),
+                            DestinationNetwork::ZoneClients,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // A slow tick makes everything look frozen (enemies stop moving, actions don't happen).
+    let tick_time = tick_start.elapsed();
+    if tick_time > Duration::from_millis(500) {
+        tracing::warn!(
+            "Server tick took {} ms (general logic {} ms, queued tasks {} ms)",
+            tick_time.as_millis(),
+            logic_time.as_millis(),
+            (tick_time - logic_time).as_millis()
+        );
+    }
 }

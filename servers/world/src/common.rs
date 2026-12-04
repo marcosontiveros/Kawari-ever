@@ -7,17 +7,17 @@ use std::{
 };
 
 use icarus::Quest::QuestSheet;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
-    StatusEffects,
+    InstanceQuery, StatusEffects,
     lua::LuaTask,
     server::Party,
-    zone_connection::{BaseParameters, TeleportQuery},
+    zone_connection::{BaseParameters, OldLocation, TeleportQuery},
 };
 use kawari::{
     common::{
-        CharacterMode, ContainerType, HandlerId, JumpState, LegacyEquipmentModelId,
+        CharacterMode, ContainerType, HandlerId, HouseId, JumpState, LegacyEquipmentModelId,
         MoveAnimationState, MoveAnimationType, ObjectId, ObjectTypeId, Position, WarpType,
         WeaponModelId,
     },
@@ -129,7 +129,6 @@ pub enum FromServer {
     ActorDespawnsMinion,
     /// The player should lose this effect.
     LoseEffect(u16, u16, ObjectId),
-    // TODO: temporary
     Conditions(Conditions),
     /// To inform the connection of the zone they're loading into.
     ChangeZone(Position, f32, LuaZone, Option<HandlerId>),
@@ -193,6 +192,8 @@ pub enum FromServer {
     FinishEvent,
     /// When a fish bites.
     FishBite,
+    /// The EventAction (interaction bar) of the current event finished.
+    EventActionFinished,
     /// Inform the client that another player has dismounted.
     ActorDismounted(ObjectId),
     /// Inform the client of the whereabouts of their party members.
@@ -239,6 +240,9 @@ pub enum FromServer {
     PlayInitialCutscene(u32, u32),
     /// A FATE was completed. This is meant to track SHARED FATE completion and not much else yet.
     FATEComplete,
+    /// This player killed an enemy, with the given BNpcBase and BNpcName ids. Used for quest objectives.
+    /// An enemy this player killed was defeated: base id, name id, the enemy's actor id and its level.
+    EnemyKilled(u32, u32, ObjectId, u8),
     /// Instruct the client's zone connection to check if the teleport can be shared.
     CheckTeleportSharingEligibility(u32),
     /// Inform the client of their player's new CharacterMode.
@@ -259,17 +263,25 @@ pub struct ClientHandle {
 }
 
 impl ClientHandle {
-    /// Send a message to this client actor. Will emit an error if sending does
-    /// not succeed immediately, as this means that forwarding messages to the
-    /// tcp connection cannot keep up.
+    /// Send a message to this client actor. Only fails if the client is gone.
+    ///
+    /// If the client can't keep up for a moment (its queue is full), the message is dropped and logged,
+    /// but the client is kept. Treating that as a disconnect used to silently remove the player from the
+    /// world: they could still move, but no enemies, actions or anything else reached them anymore.
     pub fn send(&mut self, msg: FromServer) -> Result<(), std::io::Error> {
-        if self.channel.try_send(msg).is_err() {
-            Err(std::io::Error::new(
+        match self.channel.try_send(msg) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => {
+                tracing::error!(
+                    "Client {:?} can't keep up, a message to it was dropped!",
+                    self.id
+                );
+                Ok(())
+            }
+            Err(TrySendError::Closed(_)) => Err(std::io::Error::new(
                 std::io::ErrorKind::BrokenPipe,
-                "Can't keep up or dead",
-            ))
-        } else {
-            Ok(())
+                "Client is gone",
+            )),
         }
     }
 
@@ -301,19 +313,9 @@ pub enum ToServer {
     /// The connection has recieved a client trigger.
     ClientTrigger(ClientId, ObjectId, ClientTrigger),
     /// The connection loaded into a zone.
-    // TODO: the connection should not be in charge and telling the global server what zone they just loaded in! but this will work for now
     ZoneLoaded(ClientId, ObjectId, SpawnPlayer),
     /// The connection wants to enter a new zone.
-    // TODO: temporary as this is only used for commands (and diving/surfacing due to this being the least intrusive way to do this currently) and those aren't run on global server state yet
-    ChangeZone(
-        ClientId,
-        ObjectId,
-        u16,
-        Option<Position>,
-        Option<f32>,
-        WarpType,
-        u16,
-    ),
+    ChangeZone(ObjectId, u16, Option<Position>, Option<f32>, WarpType, u16),
     /// The player walks through a zone change line or passes through an underwater portal (e.g. in Ruby Sea).
     EnterZoneJump(ObjectId, u32, WarpType, u16),
     /// The connection disconnected.
@@ -337,7 +339,15 @@ pub enum ToServer {
     /// Warp with the specified id.
     Warp(ObjectId, u32),
     /// Ready to spawn the player (this happens during initrequest)
-    ReadySpawnPlayer(ClientId, ObjectId, u16, Position, f32, Option<u8>),
+    ReadySpawnPlayer(
+        ClientId,
+        ObjectId,
+        u16,
+        InstanceQuery,
+        Position,
+        f32,
+        Option<u8>,
+    ),
     /// Ready to send the ZoneIn ACS
     ZoneIn(ClientId, ObjectId),
     /// We need to summon a player's minion, and tell other clients
@@ -394,7 +404,7 @@ pub enum ToServer {
     /// The client is requesting to join the following content.
     JoinContent(ObjectId, u16, DutyFinderSetting),
     /// The c lient is requesting to leave their current content, the connection is in charge of keeping track of the old position.
-    LeaveContent(ClientId, ObjectId, u16, Position, f32),
+    LeaveContent(ClientId, ObjectId, OldLocation),
     /// Update the global server state of the client's conditions.
     UpdateConditions(ObjectId, Conditions),
     /// (Temporary) Signal to the server to kill this actor.
@@ -423,6 +433,8 @@ pub enum ToServer {
     GimmickAccessor(u32, ObjectId, ObjectId, Vec<i32>),
     /// The client begins fishing.
     Fish(ClientId, ObjectId),
+    /// Calls back the client's current event once its EventAction (interaction bar) finishes.
+    EventActionTimer(ClientId, ObjectId, std::time::Duration),
     /// Warp to a specified pop range in a new territory.
     WarpPopRange(ObjectId, u16, u32),
     /// Request the global server state to reload its Lua state.
@@ -504,7 +516,7 @@ pub enum ToServer {
     /// Forcefully change the weather for this player's instance.
     ChangeWeather(ObjectId, u8),
     /// Warp to a house.
-    WarpHouse(ObjectId, u32),
+    WarpHouse(ObjectId, HouseId),
 }
 
 #[derive(Clone, Debug)]

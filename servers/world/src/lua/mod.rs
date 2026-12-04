@@ -16,6 +16,8 @@ pub use task::LuaTask;
 mod zone;
 pub use zone::LuaZone;
 
+use crate::WorldDatabase;
+
 use kawari::{
     common::ObjectId,
     ipc::zone::ServerZoneIpcSegment,
@@ -56,5 +58,14 @@ impl UserData for TeleportQuery {
     fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
         fields.add_field_method_get("aetheryte_id", |_, this| Ok(this.aetheryte_id));
         fields.add_field_method_get("unk_flags", |_, this| Ok(this.unk_flags));
+    }
+}
+
+impl UserData for WorldDatabase {
+    fn add_methods<M: mlua::UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method_mut("find_owned_housing", |_, this, content_id: u64| {
+            let owned_estates = this.find_owned_housing(content_id, false);
+            Ok(owned_estates)
+        });
     }
 }

@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use physis::{
     layer::{
         ExitRangeInstanceObject, InstanceObject, LayerEntryData, PopRangeInstanceObject,
-        ServerPathInstanceObject, TriggerBoxShape,
+        ServerPathInstanceObject, TriggerBoxShape, WardDivision,
     },
     lgb::Lgb,
     lvb::Lvb,
@@ -26,10 +26,11 @@ use crate::{
 };
 use kawari::{
     common::{
-        CharacterMode, DistanceRange, DropIn, DropInLayer, DropInObjectData, ENTRANCE_CIRCLE_IDS,
-        EOBJ_EXIT, EOBJ_HOUSING_ENTRANCE, EOBJ_SHORTCUT, EOBJ_SHORTCUT_EXPLORER_MODE, EventState,
-        GimmickRectTriggerType, HandlerType, HouseId, ObjectId, Position, TerritoryIntendedUse,
-        WARP_DELAY, WarpType, cylinder_test, euler_to_direction, internal_housing_row,
+        CharacterMode, DUEL_RANGE, DistanceRange, DropIn, DropInLayer, DropInObjectData,
+        ENTRANCE_CIRCLE_IDS, EOBJ_EXIT, EOBJ_HOUSING_ENTRANCE, EOBJ_SHORTCUT,
+        EOBJ_SHORTCUT_EXPLORER_MODE, EventState, GimmickRectTriggerType, HandlerType, ObjectId,
+        Position, TerritoryIntendedUse, WARP_DELAY, WarpType, cylinder_test, euler_to_direction,
+        internal_housing_row,
     },
     config::get_config,
     ipc::zone::{
@@ -39,7 +40,7 @@ use kawari::{
     },
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum MapGimmick {
     /// Seen for final boss triggers in Sastasha
     Generic,
@@ -60,7 +61,7 @@ pub enum MapGimmick {
 }
 
 /// Simpler form of a MapRange object designed for collision detection.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct MapRange {
     /// Trigger box shape.
     pub trigger_box_shape: TriggerBoxShape,
@@ -82,6 +83,55 @@ pub struct MapRange {
     pub entrance: bool,
     /// What FATE this MapRange is associated with, if any.
     pub fate: Option<u32>,
+    /// Whether this belongs to the housing subdivision.
+    pub housing_subdivision: bool,
+}
+
+impl MapRange {
+    pub fn contains(&self, position: Vec3A) -> bool {
+        match self.trigger_box_shape {
+            TriggerBoxShape::Box => {
+                // TODO: support oriented boxes (this is used by sanctuary boundaries, for some reason)
+                let min_x = self.position.x - (self.scale[0]);
+                let max_x = self.position.x + (self.scale[0]);
+
+                let min_y = self.position.y - (self.scale[1]);
+                let max_y = self.position.y + (self.scale[1]);
+
+                let min_z = self.position.z - (self.scale[2]);
+                let max_z = self.position.z + (self.scale[2]);
+
+                position.x >= min_x
+                    && position.x <= max_x
+                    && position.y >= min_y
+                    && position.y <= max_y
+                    && position.z >= min_z
+                    && position.z <= max_z
+            }
+            TriggerBoxShape::Cylinder => {
+                // TODO: support arbitrarily-rotated cylinders
+                let length = self.scale[1] * 2.0;
+                let length_sq = f32::powi(length, 2);
+
+                let pt1 = Vec3A::from_array([
+                    self.position.x,
+                    self.position.y - self.scale[1],
+                    self.position.z,
+                ]);
+                let pt2 = Vec3A::from_array([
+                    self.position.x,
+                    self.position.y + self.scale[1],
+                    self.position.z,
+                ]);
+
+                let radius = self.scale[0]; // TODO: support individual radii (if that's even a thing, assert please)
+                let radius_sq = f32::powi(radius, 2);
+
+                cylinder_test(pt1, pt2, length_sq, radius_sq, position) != -1.0
+            }
+            _ => false, // TODO: support other shapes
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -99,7 +149,6 @@ pub struct Zone {
     pub intended_use: TerritoryIntendedUse,
     pub layer_groups: Vec<Lgb>,
     pub navimesh_path: String,
-    pub map_id: u16,
     cached_npc_base_ids: HashMap<ObjectId, u32>,
     pub map_ranges: Vec<MapRange>,
     dropin_layers: Vec<DropInLayer>,
@@ -107,9 +156,7 @@ pub struct Zone {
     cached_npcs: HashMap<u32, SpawnNpc>,
     cached_treasure: HashMap<u32, SpawnTreasure>,
     layer_set: i32,
-    bg_path: String,
     cached_housing_plots: Vec<HousingPlot>,
-    cached_eobj_base_ids: HashMap<u32, u32>,
     pub cached_pop_ranges: HashMap<u32, (Position, f32)>,
     pub cached_paths: HashMap<u32, ServerPathInstanceObject>,
 }
@@ -122,7 +169,7 @@ impl Zone {
         };
 
         let Some(row) = game_data.territory_type_sheet.row(id as u32) else {
-            tracing::warn!("Invalid zone id {id}, allowing anyway...");
+            tracing::warn!("Invalid zone id {id}!");
             return zone;
         };
 
@@ -130,56 +177,45 @@ impl Zone {
             zone.intended_use = intended_use;
         } else {
             tracing::warn!(
-                "Unknown TerritoryIntendedUse {}, certain featureswill not function. Please report this as a bug.",
+                "Unknown TerritoryIntendedUse {} for zone id {id}. Please report this as a bug!",
                 row.TerritoryIntendedUse
             );
         }
-        zone.map_id = row.Map;
 
-        // e.g. ffxiv/fst_f1/fld/f1f3/level/f1f3
-        let bg_path = row.Bg;
-        if bg_path.is_empty() {
-            tracing::warn!("Bg path is empty for zone id {id}, allowing anyway...");
+        if row.Bg.is_empty() {
+            tracing::warn!("No BG path for zone id {id}. This is not a bug in Kawari.");
             return zone;
         }
 
-        let path = format!("bg/{}.lvb", bg_path);
+        let path = format!("bg/{}.lvb", row.Bg);
         if let Ok(lvb) = game_data.resource.parsed::<Lvb>(&path) {
             let mut load_lgb = |path: &str| -> Option<Lgb> {
-                // Skip LGBs that aren't relevant for the server
-                if path.ends_with("bg.lgb")
-                    || path.ends_with("vfx.lgb")
-                    || path.ends_with("sound.lgb")
-                {
-                    return None;
-                }
-
                 let lgb = game_data.resource.parsed::<Lgb>(path);
                 if let Err(e) = &lgb {
-                    tracing::warn!(
-                        "Failed to parse {path}: {e}, this is most likely a bug in Physis and should be reported somewhere!"
-                    )
+                    tracing::warn!("Failed to parse {path}: {e}. Please report this as a bug!")
                 }
 
                 lgb.ok()
             };
 
-            for path in &lvb.sections[0].lgb_paths {
-                if let Some(lgb) = load_lgb(path) {
-                    zone.layer_groups.push(lgb);
+            for section in &lvb.sections {
+                for path in &section.lgb_paths {
+                    if let Some(lgb) = load_lgb(path) {
+                        zone.layer_groups.push(lgb);
+                    }
                 }
-            }
 
-            for layer_set in &lvb.sections[0].layer_sets.layer_sets {
-                if layer_set.territory_type_id == id {
-                    zone.layer_set = layer_set.id;
-                    zone.navimesh_path = layer_set
-                        .nvm_path
-                        .value
-                        .replace("/server/data/", "")
-                        .to_string();
+                for layer_set in &section.layer_sets.layer_sets {
+                    if layer_set.territory_type_id == id {
+                        zone.layer_set = layer_set.id;
+                        zone.navimesh_path = layer_set
+                            .nvm_path
+                            .value
+                            .replace("/server/data/", "")
+                            .to_string();
 
-                    break;
+                        break;
+                    }
                 }
             }
 
@@ -200,7 +236,9 @@ impl Zone {
                     continue;
                 };
 
-                // Load drop-ins
+                // Load drop-ins. A zone can have several (for example planmap and planlive), but only
+                // from the first search directory that has any, so additional resource paths can override ours.
+                let mut found_dropin = false;
                 for entry in search_dir.flatten() {
                     if !entry.file_name().to_str().unwrap().ends_with(".json") {
                         continue;
@@ -209,10 +247,13 @@ impl Zone {
                     if let Ok(contents) = std::fs::read_to_string(entry.path()) {
                         match serde_json::from_str::<DropIn>(&contents) {
                             Ok(mut dropin) => {
-                                if lvb.sections[0].lgb_paths.contains(&dropin.appends) {
-                                    tracing::info!("Loaded dropin from {:?}", entry.path());
-                                    zone.dropin_layers.append(&mut dropin.layers);
-                                    break 'outer;
+                                for section in &lvb.sections {
+                                    if section.lgb_paths.contains(&dropin.appends) {
+                                        tracing::info!("Loaded dropin from {:?}", entry.path());
+                                        zone.dropin_layers.append(&mut dropin.layers);
+                                        found_dropin = true;
+                                        break;
+                                    }
                                 }
                             }
                             Err(err) => {
@@ -221,61 +262,68 @@ impl Zone {
                         }
                     }
                 }
-            }
 
-            zone.bg_path = lvb.sections[0].general.bg_path.value.clone();
+                if found_dropin {
+                    break 'outer;
+                }
+            }
         }
 
         // create NPC ID cache
         for layer_group in &zone.layer_groups {
             for chunk in &layer_group.chunks {
                 for layer in &chunk.layers {
-                    // NOTE: We don't check layer set here because it fails pop ranges for Moonfire Faire?
-
                     for object in &layer.objects {
                         let (scale, rotation, translation) =
                             Affine3A::from(object.transform).to_scale_rotation_translation();
 
-                        if let LayerEntryData::EventNPC(npc) = &object.data {
-                            zone.cached_npc_base_ids.insert(
-                                ObjectId(object.instance_id),
-                                npc.parent_data.parent_data.base_id,
-                            );
-                        }
-                        if let LayerEntryData::MapRange(map_range) = &object.data {
-                            zone.map_ranges.push(MapRange {
-                                trigger_box_shape: map_range.parent_data.trigger_box_shape,
-                                position: translation.into(),
-                                scale: scale.into(),
-                                sanctuary: map_range.rest_bonus_enabled,
-                                instance_id: object.instance_id,
-                                discovery_id: if map_range.discovery_enabled {
-                                    Some(map_range.discovery_id)
-                                } else {
-                                    None
-                                },
-                                ..Default::default()
-                            });
-                        }
-                        if let LayerEntryData::EventRange(event_range) = &object.data {
-                            zone.map_ranges.push(MapRange {
-                                trigger_box_shape: event_range.parent_data.trigger_box_shape,
-                                position: translation.into(),
-                                scale: scale.into(),
-                                duel: object.instance_id == 6445254, // From the LVD_duel_01 layer in Wolves Den Pier
-                                instance_id: object.instance_id,
-                                fate: game_data.find_fate_by_event_range(object.instance_id),
-                                ..Default::default()
-                            });
-                        }
-                        if let LayerEntryData::PopRange(_) = &object.data {
-                            zone.cached_pop_ranges.insert(
-                                object.instance_id,
-                                (
-                                    Position(translation.into()),
-                                    euler_to_direction(rotation.to_euler(EulerRot::XYZ)),
-                                ),
-                            );
+                        match &object.data {
+                            LayerEntryData::EventNPC(npc) => {
+                                zone.cached_npc_base_ids.insert(
+                                    ObjectId(object.instance_id),
+                                    npc.parent_data.parent_data.base_id,
+                                );
+                            }
+                            LayerEntryData::MapRange(map_range) => {
+                                zone.map_ranges.push(MapRange {
+                                    trigger_box_shape: map_range.parent_data.trigger_box_shape,
+                                    position: translation.into(),
+                                    scale: scale.into(),
+                                    sanctuary: map_range.rest_bonus_enabled,
+                                    instance_id: object.instance_id,
+                                    discovery_id: if map_range.discovery_enabled {
+                                        Some(map_range.discovery_id)
+                                    } else {
+                                        None
+                                    },
+                                    housing_subdivision: map_range.housing_enabled
+                                        && map_range.housing_subdivision
+                                            == WardDivision::SubDivision,
+                                    ..Default::default()
+                                });
+                            }
+                            LayerEntryData::EventRange(event_range) => {
+                                zone.map_ranges.push(MapRange {
+                                    trigger_box_shape: event_range.parent_data.trigger_box_shape,
+                                    position: translation.into(),
+                                    scale: scale.into(),
+                                    duel: object.instance_id == DUEL_RANGE,
+                                    instance_id: object.instance_id,
+                                    fate: game_data.find_fate_by_event_range(object.instance_id),
+                                    ..Default::default()
+                                });
+                            }
+                            LayerEntryData::PopRange(_) => {
+                                // Don't check layer set here because it fails pop ranges in Moonfire Faire?
+                                zone.cached_pop_ranges.insert(
+                                    object.instance_id,
+                                    (
+                                        Position(translation.into()),
+                                        euler_to_direction(rotation.to_euler(EulerRot::XYZ)),
+                                    ),
+                                );
+                            }
+                            _ => {}
                         }
                     }
 
@@ -287,13 +335,12 @@ impl Zone {
 
                         if let LayerEntryData::EventObject(eobj) = &object.data {
                             let eobj_data = game_data.get_eobj_data(eobj.parent_data.base_id);
-                            let event_type = HandlerType::from_repr(eobj_data >> 16);
 
-                            if let Some(HandlerType::GimmickRect) = event_type {
+                            if eobj_data.handler_type() == HandlerType::GimmickRect {
                                 // GimmickRects are used for stuff like the Golden Saucer jumping pads, and is handled server-side.
                                 // Thus, we need to go through and mark these MapRanges to play said event.
                                 if let Some(gimmick_rect_info) =
-                                    game_data.get_gimmick_rect_info(eobj_data & 0xFFFF)
+                                    game_data.get_gimmick_rect_info(eobj_data.event_id())
                                     && let Some(target_pop_range) =
                                         zone.find_pop_range(gimmick_rect_info.Params[1])
                                 {
@@ -332,10 +379,7 @@ impl Zone {
                                         );
                                     }
                                 } else {
-                                    tracing::warn!(
-                                        "Failed to lookup Gimmick {}?!",
-                                        eobj_data & 0xFFFF
-                                    );
+                                    tracing::warn!("Failed to lookup Gimmick {}?!", eobj_data);
                                 }
                             }
                         } else if let LayerEntryData::EventRange(_) = &object.data
@@ -392,26 +436,23 @@ impl Zone {
             .unwrap_or(fallback.to_string());
 
         // create housing plot cache
-        if zone.intended_use == TerritoryIntendedUse::HousingOutdoor {
-            let land_sets = game_data
-                .get_land_sets(internal_housing_row(id).unwrap())
-                .unwrap();
+        if zone.intended_use == TerritoryIntendedUse::HousingOutdoor
+            && let Some(housing_row) = internal_housing_row(id)
+            && let Some(land_sets) = game_data.get_land_sets(housing_row)
+        {
             for land_set in land_sets {
-                let map_ranges: Vec<&MapRange> = zone
+                if let Some(map_range) = zone
                     .map_ranges
                     .iter()
-                    .filter(|x| x.instance_id == land_set.MapRange)
-                    .collect();
-                if map_ranges.is_empty() {
-                    tracing::warn!(
-                        "Failed to find map range for a plot! The entrance won't spawn!"
-                    );
-                } else {
-                    let map_range = map_ranges.first().unwrap();
-
+                    .find(|x| x.instance_id == land_set.MapRange)
+                {
                     zone.cached_housing_plots.push(HousingPlot {
                         entrance_position: map_range.position,
                     });
+                } else {
+                    tracing::warn!(
+                        "Failed to find map range for {land_set:?}? The entrance won't spawn!"
+                    );
                 }
             }
         }
@@ -484,11 +525,14 @@ impl Zone {
             region_name: self.region_name.clone(),
             place_name: self.place_name.clone(),
             intended_use: self.intended_use,
-            map_id: self.map_id,
             cached_npc_base_ids: self.cached_npc_base_ids.clone(),
-            cached_eobj_base_ids: self.cached_eobj_base_ids.clone(),
             cached_pop_ranges: self.cached_pop_ranges.clone(),
             query,
+            housing_subdivision_map_range: self
+                .map_ranges
+                .iter()
+                .find(|x| x.housing_subdivision)
+                .cloned(),
             ..Default::default()
         }
     }
@@ -567,7 +611,7 @@ impl Zone {
                 }
 
                 for object in &layer.objects {
-                    let (_, rotation, translation) =
+                    let (scale, rotation, translation) =
                         Affine3A::from(object.transform).to_scale_rotation_translation();
 
                     if let LayerEntryData::EventObject(eobj) = &object.data {
@@ -602,16 +646,12 @@ impl Zone {
                             entity_id: ObjectId(fastrand::u32(..)),
                             layout_id: object.instance_id,
                             bind_layout_id: eobj.bound_instance_id,
-                            radius: object.transform.scale[0],
+                            radius: scale[0],
                             rotation: euler_to_direction(rotation.to_euler(EulerRot::XYZ)),
                             position: Position(translation.into()),
                             ..Default::default()
                         };
                         self.cached_objects.insert(eobj.parent_data.base_id, spawn);
-                        // NOTE: I think the use of layout_id here is intentional(?) Try the Grand Company Barracks entrance.
-                        self.cached_eobj_base_ids
-                            .insert(spawn.layout_id, spawn.base_id);
-
                         if pop_type == 1 {
                             object_spawns.push((spawn, layer.header.name.value.clone()));
                         }
@@ -768,59 +808,10 @@ impl Zone {
 
     /// Returns a list of MapRanges that overlap this position.
     pub fn get_overlapping_map_ranges(&self, position: Vec3A) -> Vec<&MapRange> {
-        let mut overlapping = Vec::new();
-
-        for map_range in &self.map_ranges {
-            match map_range.trigger_box_shape {
-                TriggerBoxShape::Box => {
-                    // TODO: support oriented boxes (this is used by sanctuary boundaries, for some reason)
-                    let min_x = map_range.position.x - (map_range.scale[0]);
-                    let max_x = map_range.position.x + (map_range.scale[0]);
-
-                    let min_y = map_range.position.y - (map_range.scale[1]);
-                    let max_y = map_range.position.y + (map_range.scale[1]);
-
-                    let min_z = map_range.position.z - (map_range.scale[2]);
-                    let max_z = map_range.position.z + (map_range.scale[2]);
-
-                    if position.x >= min_x
-                        && position.x <= max_x
-                        && position.y >= min_y
-                        && position.y <= max_y
-                        && position.z >= min_z
-                        && position.z <= max_z
-                    {
-                        overlapping.push(map_range);
-                    }
-                }
-                TriggerBoxShape::Cylinder => {
-                    // TODO: support arbitrarily-rotated cylinders
-                    let length = map_range.scale[1] * 2.0;
-                    let length_sq = f32::powi(length, 2);
-
-                    let pt1 = Vec3A::from_array([
-                        map_range.position.x,
-                        map_range.position.y - map_range.scale[1],
-                        map_range.position.z,
-                    ]);
-                    let pt2 = Vec3A::from_array([
-                        map_range.position.x,
-                        map_range.position.y + map_range.scale[1],
-                        map_range.position.z,
-                    ]);
-
-                    let radius = map_range.scale[0]; // TODO: support individual radii (if that's even a thing, assert please)
-                    let radius_sq = f32::powi(radius, 2);
-
-                    if cylinder_test(pt1, pt2, length_sq, radius_sq, position) != -1.0 {
-                        overlapping.push(map_range);
-                    }
-                }
-                _ => {} // TODO: support other box shapes
-            }
-        }
-
-        overlapping
+        self.map_ranges
+            .iter()
+            .filter(|x| x.contains(position))
+            .collect()
     }
 }
 
@@ -1141,8 +1132,16 @@ pub fn handle_zone_messages(
             let mut data = data.lock();
 
             // replace the connection's actor in the table
-            let instance = data.find_actor_instance_mut(*from_actor_id).unwrap();
-            *instance.find_actor_mut(*from_actor_id).unwrap() = NetworkedActor::Player {
+            let Some(instance) = data.find_actor_instance_mut(*from_actor_id) else {
+                tracing::warn!(
+                    "Client {from_id:?} loaded into a zone, but their actor isn't in any instance!"
+                );
+                return true;
+            };
+            let Some(actor) = instance.find_actor_mut(*from_actor_id) else {
+                return true;
+            };
+            *actor = NetworkedActor::Player {
                 spawn: player_spawn.clone(),
                 status_effects: StatusEffects::default(),
                 teleport_query: TeleportQuery::default(),
@@ -1153,6 +1152,7 @@ pub fn handle_zone_messages(
                 parameters: BaseParameters::default(),
                 dueling_opponent_id: ObjectId::default(),
                 remove_cooldowns: false,
+                cooldowns_ready_at: Default::default(),
                 last_combo_action: 0,
                 combo_sequence: 0,
                 autoattack_target: None,
@@ -1162,7 +1162,6 @@ pub fn handle_zone_messages(
             true
         }
         ToServer::ChangeZone(
-            from_id,
             from_actor_id,
             zone_id,
             new_position,
@@ -1170,7 +1169,7 @@ pub fn handle_zone_messages(
             warp_type,
             loading_screen_vfx_id,
         ) => {
-            tracing::info!("{from_id:?} is requesting to go to zone {zone_id}");
+            tracing::info!("{from_actor_id:?} is requesting to go to zone {zone_id}");
 
             let mut data = data.lock();
             let mut network = network.lock();
@@ -1555,7 +1554,7 @@ pub fn handle_zone_messages(
 
             true
         }
-        ToServer::WarpHouse(from_actor_id, _house_id) => {
+        ToServer::WarpHouse(from_actor_id, house_id) => {
             let mut data = data.lock();
             let mut network = network.lock();
             let mut game_data = game_data.lock();
@@ -1574,8 +1573,8 @@ pub fn handle_zone_messages(
                 WarpType::Normal,
                 0,
                 Some(InstanceQuery::House {
-                    house_id: HouseId::default(),
-                }), // TODO: pass house id?
+                    house_id: *house_id,
+                }),
             );
 
             true

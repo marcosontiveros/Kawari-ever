@@ -32,6 +32,6 @@ Once the patch update is merged, an authorized contributor will create a tag of 
 
 ## Update PacketAnalyzer
 
-We host an instance of [Packet Analyzer](https://codeberg.org/redstrate/PacketAnalyzer) at [analyze.xiv.zone](https://analyze.xiv.zone). An authorized contributor must run `cargo update` in the repository and then run `scripts/build-for-web.sh` and `scripts/copy-to-server.sh`. Then in the server's filesystem, modify `versions.json` and `index.html` to add the new patch version (e.g. "2026.06.18.0000.0000").
+We host an instance of [Packet Analyzer](https://codeberg.org/redstrate/PacketAnalyzer) at [analyze.xiv.zone](https://analyze.xiv.zone). An authorized contributor must run `cargo update` in the repository and then run `scripts/build-for-web.sh` and `scripts/copy-to-server.sh`. Then in the server's filesystem, modify `versions.json` to add the new patch version (e.g. "2026.06.18.0000.0000").
 
 After all of the required changes are pushed, create a tag for the new version.

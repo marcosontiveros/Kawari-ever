@@ -1,7 +1,8 @@
 mod parsing;
 pub use parsing::{
-    ConnectionState, ConnectionType, PACKET_SEGMENT_HEADER_SIZE, PacketHeader, PacketSegment,
-    SegmentData, SegmentType, parse_packet, parse_packet_header,
+    ConnectionState, ConnectionType, FramedPacket, PACKET_HEADER_SIZE, PACKET_SEGMENT_HEADER_SIZE,
+    PacketHeader, PacketSegment, SegmentData, SegmentType, parse_packet, parse_packet_header,
+    take_packet,
 };
 
 mod compression;

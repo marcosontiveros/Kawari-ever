@@ -25,6 +25,16 @@ AETHERYTE_PRIVATE_APARTMENT_IDS = {
     AETHERYTE_R1H1_PRIVATE_APARTMENT
 }
 
+-- Arbitrary internal types to differentiate the aetherytes
+AETHERYTE_NORMAL    = 0 -- Typical aetheryte for towns/wards
+AETHERYTE_FC        = 1 -- It's a free company aetheryte
+AETHERYTE_PRIVATE   = 2 -- It's a private house aetheryte
+AETHERYTE_SHARED    = 3 -- It's a shared house aetheryte (dunno if we need this yet)
+AETHERYTE_APARTMENT = 4 -- It's an apartment aetheryte'
+
+-- Log message(s) related to teleporting, add more here if needed
+LOGMSG_CANT_TELE_REQUIREMENTS_NOT_MET = 1671 -- Error message: "Unable to teleport. You do not meet the required conditions."
+
 function getApartmentIds(id, division_index)
     local is_main_division = nil
 
@@ -152,29 +162,72 @@ function getEstateIds(id, plot_index)
     return territory_id, pop_range_id
 end
 
-function doAction(player, in_combo)
-    -- get the aetheryte they requested
-    local id = player.teleport_query.aetheryte_id
-    local is_fc_id = has_value(AETHERYTE_FC_IDS, id)
-    local is_private_apartment_id = has_value(AETHERYTE_PRIVATE_APARTMENT_IDS, id)
+function getAetheryteType(id, unk_flags)
+    local is_fc_id <const> = has_value(AETHERYTE_FC_IDS, id)
+    local is_private_apartment_id <const> = has_value(AETHERYTE_PRIVATE_APARTMENT_IDS, id)
 
-    if is_fc_id or is_private_apartment_id then
-        local unk_flags = player.teleport_query.unk_flags
-        local is_apartment = is_private_apartment_id and unk_flags == 128
+    if is_fc_id then
+        return AETHERYTE_FC
+    elseif is_private_apartment_id and unk_flags == 128 then
+        return AETHERYTE_APARTMENT
+    elseif is_private_apartment_id then
+        -- TODO: expand for shared estates
+        return AETHERYTE_PRIVATE
+    end
 
-        -- TODO: for now it matches with the hardcoded value in handle_zone_change's OwnedHousing
-        local ward = 0
-        local division_plot_index = 0
+    return AETHERYTE_NORMAL
+end
 
-        if is_apartment then
-            territory_id, pop_range_id = getApartmentIds(id, division_plot_index)
+function doHousingTeleport(player, id, which_type)
+    local owned_housing <const> = DATABASE:find_owned_housing(player.content_id)
+
+    -- If the player has at least one estate and the proper LandData isn't empty, we can teleport
+    if not owned_housing:has_no_estates() then
+        local selected_estate = nil
+        local fetchIds = getEstateIds
+
+        if which_type == AETHERYTE_APARTMENT then
+            if not owned_housing.apartment:is_empty() then
+                selected_estate = owned_housing.apartment
+                fetchIds = getApartmentIds
+            end
+        elseif which_type == AETHERYTE_FC then
+            if not owned_housing.free_company:is_empty() then
+                selected_estate = owned_housing.free_company
+            end
+        elseif which_type == AETHERYTE_PRIVATE then
+            if not owned_housing.personal:is_empty() then
+                selected_estate = owned_housing.personal
+            end
         else
-            territory_id, pop_range_id = getEstateIds(id, division_plot_index)
+            -- TODO: Shared estates
         end
 
-        player:change_territory_housing_ward(territory_id, pop_range_id, ward)
+        if selected_estate ~= nil then
+            local ward <const> = selected_estate.id.ward_index
+            local division_plot_index <const> = selected_estate.id.unit.apartment_division_plot_index
+            local territory_id <const>, pop_range_id <const> = fetchIds(id, division_plot_index)
+
+            player:change_territory_housing_ward(territory_id, pop_range_id, ward)
+            return
+        end
+    end
+
+    -- Otherwise show error and bail
+    player:send_eventlogmessage(LOGMSG_CANT_TELE_REQUIREMENTS_NOT_MET)
+end
+
+function doAction(player, in_combo)
+    -- get the aetheryte they requested
+    local id <const> = player.teleport_query.aetheryte_id
+
+    -- Figure out what kind of aetheryte it is
+    local aetheryte_type <const> = getAetheryteType(id, player.teleport_query.unk_flags)
+
+    -- Then teleport accordingly when possible: the housing route can display an error and refuse if conditions aren't met
+    if aetheryte_type ~= AETHERYTE_NORMAL then
+        doHousingTeleport(player, id, aetheryte_type)
     else
-        -- warp there
         player:warp_aetheryte(id)
     end
 

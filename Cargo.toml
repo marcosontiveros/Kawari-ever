@@ -13,19 +13,25 @@ members = [
     "servers/world",
 
     # Tools
+    "tools/capture-dump",
     "tools/navimesh",
     "tools/run",
 ]
 resolver = "3"
 
 [workspace.package]
-version = "7.58.0"
+version = "7.58.1"
 edition = "2024"
 
 [workspace.lints.clippy]
 disallowed_types = "deny" # See clippy.toml
 large_enum_variant = "allow" # This is just how we use enums
 too_many_arguments = "allow" # Not productive to fix at the moment
+
+# Optimize dependencies (navmesh, Lua, game data reading...) even in debug builds, otherwise the server
+# can't keep up with a zone full of enemies. Our own crates stay easy to debug.
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 lto = true
@@ -50,23 +56,23 @@ tracing = { version = "0.1", features = ["std"], default-features = false }
 tracing-subscriber = { version = "0.3", features = ["std", "fmt", "ansi"], default-features = false }
 
 # Used for the web servers
-axum = { version = "0.8", features = ["json", "tokio", "http1", "form", "query", "multipart"], default-features = false }
+axum = { version = "0.8", features = ["json", "tokio", "http1", "form", "query", "multipart", "tracing"], default-features = false }
 axum-extra = { version = "0.12", features = ["cookie"], default-features = false }
 
 # Async runtime
-tokio = { version = "1.54", features = ["macros", "rt", "rt-multi-thread", "io-util", "process", "net"], default-features = false }
+tokio = { version = "1.54", features = ["macros", "rt", "rt-multi-thread", "io-util", "process", "net", "parking_lot"], default-features = false }
 
 # Used for all kinds of RNG
-fastrand = { version = "2.5", features = ["std", "std"], default-features = false }
+fastrand = { version = "2.5", features = ["std"], default-features = false }
 
 # HTML templates used in the web servers
 minijinja = { version = "3.1", features = ["serde", "multi_template"], default-features = false }
 
 # For server-side scripting
-mlua = { version = "0.12", features = ["lua54", "vendored", "send", "async", "userdata-wrappers", "serde"], default-features = false }
+mlua = { version = "0.12", features = ["lua54", "vendored", "send", "userdata-wrappers", "serde"], default-features = false }
 
 # For character backup decompression
-zip = { version = "9.5", features = ["deflate", "lzma", "bzip2"], default-features = false }
+zip = { version = "9.9", features = ["deflate", "lzma", "bzip2"], default-features = false }
 
 # For inter-server HTTP communication
 ureq = { version = "3.5", default-features = false }
@@ -94,13 +100,13 @@ strum_macros = { version = "0.28", default-features = false }
 binrw = { version = "0.15", features = ["std"], default-features = false }
 
 # Reading Excel sheet data
-icarus = { git = "https://github.com/redstrate/icarus", branch = "ver/2026.09.01.0000.0000", features = ["Warp", "Tribe", "ClassJob", "TerritoryType", "Race", "Aetheryte", "EquipSlotCategory", "Action", "WeatherRate", "PlaceName", "GilShopItem", "InstanceContent", "ContentFinderCondition", "BNpcBase", "Mount", "AetherCurrentCompFlgSet", "WarpLogic", "Item", "AetherCurrentCompFlgSet", "CustomTalk", "Opening", "ItemAction", "PreHandler", "SwitchTalkVariation", "HalloweenNpcSelect", "Quest", "TopicSelect", "ParamGrow", "FateShop", "EObj", "GimmickRect", "SpecialShop", "BaseParam", "ContentDirectorManagedSG", "FittingShopCategoryItem", "RecastNavimesh", "AetheryteSystemDefine", "GatheringPoint", "GatheringPointBase", "BNpcCustomize", "Recipe", "CraftAction", "GatheringItem", "OnlineStatus", "ItemLevel", "HousingAethernet", "Emote", "Battalion", "NpcYell", "HousingLandSet", "NpcEquip", "HousingFurniture", "ENpcBase", "IKDRoute", "GatheringItemLevelConvertTable", "PublicContent", "Fate", "Adventure", "AetherCurrent", "DawnContent", "FateProgressUI", "GoldSaucerContent", "GimmickAccessor", "Trait", "GFATE"], default-features = false }
+icarus = { git = "https://github.com/redstrate/icarus", branch = "ver/2026.09.01.0000.0000", features = ["Warp", "Tribe", "ClassJob", "TerritoryType", "Race", "Aetheryte", "EquipSlotCategory", "Action", "WeatherRate", "PlaceName", "GilShopItem", "InstanceContent", "ContentFinderCondition", "BNpcBase", "Mount", "AetherCurrentCompFlgSet", "WarpLogic", "Item", "AetherCurrentCompFlgSet", "CustomTalk", "Opening", "ItemAction", "PreHandler", "SwitchTalkVariation", "HalloweenNpcSelect", "Quest", "TopicSelect", "ParamGrow", "FateShop", "EObj", "GimmickRect", "SpecialShop", "BaseParam", "ContentDirectorManagedSG", "FittingShopCategoryItem", "RecastNavimesh", "AetheryteSystemDefine", "GatheringPoint", "GatheringPointBase", "BNpcCustomize", "Recipe", "CraftAction", "GatheringItem", "OnlineStatus", "ItemLevel", "HousingAethernet", "Emote", "Battalion", "NpcYell", "HousingLandSet", "NpcEquip", "HousingFurniture", "ENpcBase", "IKDRoute", "GatheringItemLevelConvertTable", "PublicContent", "Fate", "Adventure", "AetherCurrent", "DawnContent", "FateProgressUI", "GoldSaucerContent", "GimmickAccessor", "Trait", "GFATE", "EventItem", "EventAction", "BNpcName", "MonsterNote", "MonsterNoteTarget"], default-features = false }
 
 # Used in encryption of lobby packets
 md5 = { version = "0.8", features = ["std"], default-features = false }
 
 # Used for our databases
-diesel = { version = "2.4", features = ["sqlite", "returning_clauses_for_sqlite_3_35", "serde_json", "32-column-tables"], default-features = false }
+diesel = { version = "2.4", features = ["std", "sqlite", "returning_clauses_for_sqlite_3_35", "serde_json", "32-column-tables"], default-features = false }
 
 # Used for embedding our database migrations
 diesel_migrations = { version = "2.4", default-features = false }

@@ -4,8 +4,8 @@ use strum_macros::IntoStaticStr;
 use crate::{
     common::{
         CharacterMode, DirectorEvent, EquipDisplayFlag, EventState, FateState, HandlerId, ObjectId,
-        ObjectTypeId, SharedGroupTimelineState, read_bool_from, read_packed_float, write_bool_as,
-        write_packed_float,
+        ObjectTypeId, PlotOwnerType, PlotState, SharedGroupTimelineState, read_bool_from,
+        read_packed_float, write_bool_as, write_packed_float,
     },
     ipc::zone::{online_status::OnlineStatus, server::ContainerType},
 };
@@ -135,6 +135,39 @@ pub enum ActorControlCategory {
         amount: u32,
         /// Percentage of bonus EXP to display. Note that this *doesn't* apply it client-side, this is simply an indicator.
         bonus_percent: u32,
+        /// The enemy that gave this EXP (0 for quest rewards and such). From a retail capture.
+        source_actor_id: u32,
+    },
+
+    /// The kill chain message ("Chain 2"), sent before the EXP of the kill. From a retail capture.
+    #[brw(magic = 12u32)]
+    ExpChain {
+        /// 0 for the first kill, then 1, 2...
+        chain: u32,
+        /// How long the next kill has to keep the chain going, in hundredths of a second
+        /// (10000 for chain 0, then 2000 less for each one).
+        window: u32,
+    },
+
+    /// A kill counted for a hunting log entry ("Wharf Rat 1/3"). From a retail capture.
+    #[brw(magic = 542u32)]
+    HuntingLogKill {
+        /// The entry (MonsterNote row, like 30002).
+        entry: u32,
+        /// Which of its (up to 4) targets.
+        target_index: u32,
+        /// Kills so far.
+        kills: u32,
+        unk: u32,
+    },
+
+    /// A hunting log entry is complete. Its EXP reward comes right after. From a retail capture.
+    #[brw(magic = 543u32)]
+    HuntingLogEntryComplete {
+        /// The entry (MonsterNote row, like 30002).
+        entry: u32,
+        /// The kills it needed (3 in every captured entry).
+        needed: u32,
     },
 
     /// Only updates the UI, it's wiped on the next ClassInfo update.
@@ -256,6 +289,10 @@ pub enum ActorControlCategory {
         #[bw(map = write_bool_as::<u32>)]
         unlocked: bool,
     },
+
+    /// Unknown, retail sends it (with no values) right before an enemy's loot (`LootMessage`).
+    #[brw(magic = 42u32)]
+    LootIncoming,
 
     /// Sets the EXP, but doesn't display anything visually.
     #[brw(magic = 43u32)]
@@ -869,6 +906,15 @@ pub enum ActorControlCategory {
         unlocked: bool,
     },
 
+    /// The server updates a map icon for the current ward. Seen when plot-related events occur (buying plot).
+    // TODO: Look through more captures of this, it likely also happens for locking/unlocking, demolishing, relinquishing, etc. It may also do more than just update some map icons.
+    #[brw(magic = 1006u32)]
+    UpdateWardMapIcon {
+        plot_index: u8,
+        plot_state: PlotState,
+        owner_type: PlotOwnerType,
+    },
+
     /// The server acknowledges the client's request to remove an item from the world and put it back into their inventory. Doesn't seem to have any values, but we should keep unknowns for now, just in case...
     #[brw(magic = 1009u32)]
     FurnitureRemovedToInventoryAck {
@@ -876,6 +922,18 @@ pub enum ActorControlCategory {
         unk2: u32,
         unk3: u32,
         unk4: u32,
+    },
+
+    /// Unknown, seen at least when purchasing (not relocating to) a plot.
+    // TODO: What is this for? Sending it seeems to have no visible effect. This definition likely needs much more research.
+    #[brw(magic = 1010u32)]
+    UnkHousingRelated1 {
+        ward_zone_id: u16,
+        world_id: u16,
+        plot_index: u16,
+        ward_index: u16,
+        unk1: u32, // TODO: 1 seems to indicate private housing?
+        unk2: u32,
     },
 
     /// The server acknowledges the client's request to place an item. Doesn't seem to have any values, but we should keep unknowns for now, just in case...

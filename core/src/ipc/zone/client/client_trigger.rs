@@ -360,13 +360,12 @@ pub enum ClientTriggerCommand {
 
     /// When a player interacts with any Placard in a ward.
     #[brw(magic = 1105u32)]
-    RequestPlotAcquireInfo {
+    RequestPlotPriceInfo {
         /// The zone id of the housing ward.
         zone_id: u32,
         /// 0-based index, so plot number - 1.
         plot_index: u8,
         /// 0-based index, so ward number - 1.
-        #[brw(pad_after = 2)] // TODO: is this needed?
         ward_index: u8,
     },
 
@@ -377,7 +376,7 @@ pub enum ClientTriggerCommand {
         zone_id: u32,
         /// 0-based index, so plot number - 1.
         plot_index: u8,
-        #[brw(pad_after = 2)] // TODO: is this needed?
+        /// 0-based index, so ward number - 1.
         ward_index: u8,
     },
 
@@ -442,7 +441,7 @@ pub enum ClientTriggerCommand {
         zone_id: u32,
         /// 0-based index, so room number - 1.
         apartment_room_number: u8,
-        #[brw(pad_after = 2)] // TODO: is this needed?
+        /// 0-based index, so ward number - 1.
         ward_index: u8,
     },
 
