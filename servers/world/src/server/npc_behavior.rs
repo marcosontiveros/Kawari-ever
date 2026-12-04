@@ -79,6 +79,24 @@ pub fn npc_behavior(
     let enemies = instance.find_possible_enemies();
     let awake = awake_npcs(instance);
 
+    // An enemy whose cast was dropped (it was cancelled, or its task got lost) would stay "casting"
+    // forever, never moving or attacking again. Free it.
+    let actors_with_casts: HashSet<ObjectId> = instance
+        .queued_tasks
+        .iter()
+        .filter(|task| matches!(task.data, QueuedTaskData::CastAction { .. }))
+        .map(|task| task.from_actor_id)
+        .collect();
+    for (id, actor) in &mut instance.actors {
+        if let NetworkedActor::Npc { casting, .. } = actor
+            && *casting
+            && !actors_with_casts.contains(id)
+        {
+            tracing::warn!("Enemy {id:?} was casting without a queued cast, freeing it");
+            *casting = false;
+        }
+    }
+
     // const pass
     for (id, actor) in &instance.actors {
         if !awake.contains(id) {

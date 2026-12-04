@@ -376,9 +376,11 @@ pub fn execute_action(
 
                 // Ensure we cancel any pending combo resets
                 // We *intentionally* cancel all combos here because they're mutually exclusive with each other.
+                // Only this actor's combo resets: keeping *only* those used to wipe every other task in the
+                // instance, like enemies' casts (they then stayed "casting" forever and never acted again).
                 instance.retain_tasks(|task| {
-                    task.from_actor_id == from_actor_id
-                        && matches!(task.data, QueuedTaskData::ResetCombo)
+                    !(task.from_actor_id == from_actor_id
+                        && matches!(task.data, QueuedTaskData::ResetCombo))
                 });
 
                 // Add a new combo reset
