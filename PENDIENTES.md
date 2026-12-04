@@ -55,7 +55,7 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 
 ## `avance/v0.4.0`
 
-- [ ] **Experiencia al matar** (validar en el juego). Flujo del retail: 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), botín y luego el progreso de misión. El bonus de descanso solo se aplica a los enemigos. Cantidad: 45 + 5 × nivel del enemigo, sin depender del nivel del jugador (retail: nivel 1 → 50, nivel 2 → 55, nivel 4 → 65; killmobs.txt). Falta:
+- [ ] **Experiencia al matar** (validar en el juego). Flujo del retail: 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), botín y luego el progreso de misión. El bonus de descanso solo se aplica a los enemigos. Cantidad: 45 + 5 × nivel del enemigo, sin depender del nivel del jugador (retail: nivel 1 → 50, nivel 2 → 55, nivel 3 → 60 a nivel 4 y 5 del jugador, nivel 4 → 65; killmobs.txt y exp2.txt). Falta:
   - Enemigos de nivel 5 o más (ahora se escala desde el nivel 4 con `ExpToNext`, sin confirmar).
   - Diferencia de nivel con el jugador.
   - El bonus de 2 % de un kill (51 en lugar de 50) y la categoría 12 (`0 10000`) que llegó antes de un kill de nivel 4.
