@@ -624,9 +624,9 @@ fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<St
                 read_u32(data, 4)?,
                 read_u32(data, 8)?
             ),
-            // Possibly the EXP chain message
+            // Kill chain: chain number, then the time to keep it going in hundredths of a second
             12 => format!(
-                "CHAIN? params {} {} {} {}",
+                "CHAIN  params {} {} {} {}",
                 read_u32(data, 4)?,
                 read_u32(data, 8)?,
                 read_u32(data, 12)?,
@@ -648,16 +648,18 @@ fn actor_control_self_label(category: u32) -> &'static str {
     match category {
         1 => " (combat state)",
         7 => " (EXP message)",
-        12 => " (?)",
+        12 => " (kill chain)",
         39 => " (dead fade out)",
         41 => " (unlock)",
         42 => " (before loot)",
         43 => " (set EXP)",
         257 | 260 | 521 => " (level up?)",
-        509 => " (aetheryte unlock)",
         511 | 512 => " (after item/level?)",
         517 => " (item registered?)",
-        541..=544 => " (hunting log? Sapphire 3.x numbers)",
+        509 => " (aetheryte unlock)",
+        542 => " (hunting log kill: entry, target, kills)",
+        543 => " (hunting log entry complete: entry, kills needed)",
+        541 | 544 => " (hunting log? Sapphire 3.x numbers)",
         2351..=2370 => " (FATE?)",
         _ => "",
     }

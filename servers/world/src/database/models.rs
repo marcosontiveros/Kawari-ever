@@ -551,3 +551,25 @@ pub struct HouseSharedTenants {
     pub account_id: i64,
     pub permissions: i64,
 }
+
+/// Hunting log progress, as JSON (see `crate::hunting_log::HuntingLogData`).
+#[derive(
+    Insertable, Identifiable, Queryable, Selectable, Associations, AsChangeset, Debug, Clone,
+)]
+#[diesel(table_name = super::schema::hunting_log)]
+#[diesel(check_for_backend(diesel::sqlite::Sqlite))]
+#[diesel(belongs_to(Character, foreign_key = content_id))]
+#[diesel(primary_key(content_id))]
+pub struct HuntingLog {
+    pub content_id: i64,
+    pub data: String,
+}
+
+impl Default for HuntingLog {
+    fn default() -> Self {
+        Self {
+            content_id: 0,
+            data: "{}".to_string(),
+        }
+    }
+}

@@ -8,7 +8,7 @@ mod models;
 
 pub use models::{
     AetherCurrent, Aetheryte, Buddy, Character, ClassJob, Companion, Content, Customize, Friends,
-    GrandCompany, House, Mentor, Quest, SearchInfo, Unlock, Volatile,
+    GrandCompany, House, HuntingLog, Mentor, Quest, SearchInfo, Unlock, Volatile,
 };
 
 mod schema;
@@ -163,5 +163,33 @@ mod tests {
             .load(&mut connection)
             .unwrap();
         assert_eq!(rows[0].query, "\"Public\"");
+    }
+}
+
+#[cfg(test)]
+mod hunting_log_tests {
+    use super::*;
+
+    #[test]
+    fn hunting_log_table_is_created_and_saved() {
+        let mut connection = SqliteConnection::establish(":memory:").unwrap();
+        connection.run_pending_migrations(MIGRATIONS).unwrap();
+
+        let row = HuntingLog {
+            content_id: 1,
+            data: "{\"logs\":{}}".to_string(),
+        };
+        // Saved with replace_into, like character.rs, also when there's no row yet
+        for _ in 0..2 {
+            diesel::replace_into(schema::hunting_log::table)
+                .values(&row)
+                .execute(&mut connection)
+                .unwrap();
+        }
+        let count: i64 = schema::hunting_log::table
+            .count()
+            .get_result(&mut connection)
+            .unwrap();
+        assert_eq!(count, 1);
     }
 }

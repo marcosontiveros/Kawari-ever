@@ -254,6 +254,15 @@ diesel::table! {
 
 diesel::joinable!(buddy -> character (content_id));
 
+diesel::table! {
+    hunting_log (content_id) {
+        content_id -> BigInt,
+        data -> Text,
+    }
+}
+
+diesel::joinable!(hunting_log -> character (content_id));
+
 diesel::allow_tables_to_appear_in_same_query!(
     character,
     classjob,
@@ -270,6 +279,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     search_info,
     grand_company,
     buddy,
+    hunting_log,
 );
 
 diesel::table! {

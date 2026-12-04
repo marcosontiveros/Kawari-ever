@@ -40,6 +40,7 @@ pub mod auracite;
 /// Inventory and storage management.
 pub mod inventory;
 
+pub mod hunting_log;
 /// Enemy loot tables.
 pub mod loot;
 

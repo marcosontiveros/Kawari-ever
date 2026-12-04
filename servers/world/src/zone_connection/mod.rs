@@ -12,7 +12,7 @@ use crate::{
     Content, GameData, InstanceQuery, Recipe, Unlock,
     database::{
         AetherCurrent, Aetheryte, Buddy, Character, ClassJob, Companion, Customize, Friends,
-        GrandCompany, Mentor, Quest, SearchInfo, Volatile,
+        GrandCompany, HuntingLog, Mentor, Quest, SearchInfo, Volatile,
     },
     lua::{KawariLua, LuaTask},
 };
@@ -109,6 +109,7 @@ pub struct PlayerData {
     // TODO: These inventories need to be made persistent and also vary per property, this is just for initial support
     pub house_inventory: HousingInventory,
     pub buddy: Buddy,
+    pub hunting_log: HuntingLog,
     pub equipped_glasses_ids: [u16; 2],
     pub customize: Customize,
 }
@@ -205,6 +206,10 @@ pub struct ZoneConnection {
     pub cached_eobj_base_ids: HashMap<u32, u32>,
     /// Used to access args2 in Lua.
     pub cached_eobj_args2: HashMap<ObjectId, u32>,
+    /// The layout id of each spawned event object, for when the client targets it by its actor id.
+    pub cached_eobj_layout_ids: HashMap<ObjectId, u32>,
+    /// The last kill that counted for a kill chain, and its chain number.
+    pub exp_chain: Option<(std::time::Instant, u32)>,
 }
 
 impl ZoneConnection {

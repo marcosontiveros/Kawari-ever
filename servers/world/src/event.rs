@@ -45,6 +45,27 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
     ) {
     }
 
+    /// Whether this event wants to react to the player using `action_id` on `target_id` (a quest NPC
+    /// or object), which starts an `ActionResult` event. Must not change anything.
+    fn wants_action_result(
+        &self,
+        player: &mut LuaPlayer,
+        target_id: ObjectTypeId,
+        action_id: u32,
+    ) -> bool {
+        false
+    }
+
+    /// Called after `wants_action_result` said yes and the `ActionResult` event started.
+    async fn on_action_result(
+        &self,
+        event: &Event,
+        target_id: ObjectTypeId,
+        action_id: u32,
+        player: &mut LuaPlayer,
+    ) {
+    }
+
     /// Called for each active quest when the player kills an enemy.
     async fn on_enemy_killed(
         &self,

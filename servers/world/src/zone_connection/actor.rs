@@ -284,6 +284,8 @@ impl ZoneConnection {
         self.cached_eobj_base_ids
             .insert(spawn.layout_id, spawn.base_id);
         self.cached_eobj_args2.insert(spawn.entity_id, spawn.args2);
+        self.cached_eobj_layout_ids
+            .insert(spawn.entity_id, spawn.layout_id);
 
         self.send_ipc_from(spawn.entity_id, ipc).await;
     }

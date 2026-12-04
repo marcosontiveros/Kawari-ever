@@ -810,29 +810,64 @@ impl ZoneConnection {
 
     /// Gives the EXP for defeating an enemy of `enemy_level`.
     pub async fn gain_enemy_exp(&mut self, enemy_actor_id: ObjectId, enemy_level: u8) {
-        let exp = {
+        let (exp, player_level) = {
             let mut game_data = self.game_data.lock();
             let player_level = self.current_level(&game_data);
-            enemy_exp(&mut game_data, enemy_level as u32, player_level as u32)
+            (
+                enemy_exp(&mut game_data, enemy_level as u32, player_level as u32),
+                player_level as u32,
+            )
         };
-        if exp > 0 {
-            // The rested EXP bonus only applies to EXP from enemies (and gathering/crafting), not quests
-            self.add_exp_from(exp, enemy_actor_id, true).await;
+        if exp <= 0 {
+            return;
         }
+
+        // Kill chains: like retail, only enemies at or above your level count
+        let chain_bonus = if enemy_level as u32 >= player_level {
+            let now = std::time::Instant::now();
+            let chain = match self.exp_chain {
+                Some((last_kill, chain)) if now < last_kill + exp_chain_window(chain) => {
+                    (chain + 1).min(EXP_CHAIN_MAX)
+                }
+                _ => 0,
+            };
+            self.exp_chain = Some((now, chain));
+            self.actor_control_self(ActorControlCategory::ExpChain {
+                chain,
+                window: exp_chain_window(chain).as_millis() as u32 / 10,
+            })
+            .await;
+            exp_chain_bonus(chain)
+        } else {
+            0
+        };
+
+        // The rested EXP bonus only applies to EXP from enemies (and gathering/crafting), not quests
+        self.add_exp_from(exp, enemy_actor_id, true, chain_bonus)
+            .await;
     }
 
     /// Adds EXP to the current classjob, handles level-up and so on. No rested bonus, like quest rewards.
     pub async fn add_exp(&mut self, exp: i32) {
-        self.add_exp_from(exp, ObjectId::default(), false).await;
+        self.add_exp_from(exp, ObjectId::default(), false, 0).await;
     }
 
     /// Like `add_exp`, telling the client which actor (an enemy) it came from,
-    /// and whether the rested EXP bonus applies.
-    pub async fn add_exp_from(&mut self, exp: i32, source_actor_id: ObjectId, use_rested: bool) {
+    /// whether the rested EXP bonus applies, and any other bonus (kill chains) in percent.
+    pub async fn add_exp_from(
+        &mut self,
+        exp: i32,
+        source_actor_id: ObjectId,
+        use_rested: bool,
+        extra_bonus_percent: i32,
+    ) {
         let (bonus_percent, exp) = if use_rested {
-            self.use_exp_bonus(exp)
+            self.use_exp_bonus(exp, extra_bonus_percent)
         } else {
-            (0, exp)
+            (
+                extra_bonus_percent,
+                exp_with_bonus(exp, extra_bonus_percent),
+            )
         };
 
         self.actor_control_self(ActorControlCategory::EXPFloatingMessage {
@@ -923,8 +958,8 @@ impl ZoneConnection {
 
     /// "Use" an EXP bonus for the specified amount. Returns the bonus percentage and new amount of EXP earned.
     /// Remember to update rested EXP when calling this function!
-    pub fn use_exp_bonus(&mut self, exp: i32) -> (i32, i32) {
-        let mut bonus_percent = 0;
+    pub fn use_exp_bonus(&mut self, exp: i32, extra_bonus_percent: i32) -> (i32, i32) {
+        let mut bonus_percent = extra_bonus_percent;
 
         // TODO: Please write a unit test for this
         if self.player_data.classjob.rested_exp > 0 {
@@ -952,8 +987,9 @@ impl ZoneConnection {
             bonus_percent += 50;
         }
 
-        // Add EXP bonus on top of already earned EXP.
-        let exp = exp + (exp * (bonus_percent as f32 / 100.0).round() as i32);
+        // Add the EXP bonus on top of the earned EXP, rounding halves up like retail
+        // (29 with +50% gives 44, and 51 gives 77)
+        let exp = exp_with_bonus(exp, bonus_percent);
 
         (bonus_percent, exp)
     }
@@ -1108,6 +1144,27 @@ mod damage_tests {
     }
 
     #[test]
+    fn exp_bonuses_round_like_retail() {
+        // Rested EXP (+50%)
+        assert_eq!(exp_with_bonus(29, 50), 44);
+        assert_eq!(exp_with_bonus(51, 50), 77);
+        assert_eq!(exp_with_bonus(119, 50), 179);
+        // Kill chains
+        assert_eq!(exp_with_bonus(95, 20), 114);
+        assert_eq!(exp_with_bonus(94, 25), 118);
+        assert_eq!(exp_with_bonus(110, 30), 143);
+        assert_eq!(exp_with_bonus(110, 40), 154);
+    }
+
+    #[test]
+    fn exp_chain_like_retail() {
+        let windows: Vec<u64> = (0..5).map(|c| exp_chain_window(c).as_secs()).collect();
+        assert_eq!(windows, vec![100, 80, 60, 40, 20]);
+        let bonuses: Vec<i32> = (0..6).map(exp_chain_bonus).collect();
+        assert_eq!(bonuses, vec![0, 20, 25, 30, 40, 40]);
+    }
+
+    #[test]
     fn critical_hits_at_base_stats() {
         // 5% chance and x1.4 damage at the base critical hit value, like retail
         let parameters = marauder(4, 31, 62);
@@ -1125,35 +1182,76 @@ mod damage_tests {
     }
 }
 
-/// EXP for defeating an enemy of `enemy_level` at `player_level`.
+/// `exp` plus `bonus_percent`, rounding halves up like retail.
+pub fn exp_with_bonus(exp: i32, bonus_percent: i32) -> i32 {
+    exp + (exp * bonus_percent + 50) / 100
+}
+
+/// The highest kill chain seen in retail (+40%).
+const EXP_CHAIN_MAX: u32 = 4;
+
+/// How long the next kill has to keep a chain going. Retail sends it in hundredths of a second:
+/// 100 seconds after the first kill, then 20 seconds less for each chain (kills 53, 11, 27, 21 seconds
+/// apart kept it going, and 22 seconds after chain 4 it reset).
+fn exp_chain_window(chain: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(100 - 20 * chain.min(EXP_CHAIN_MAX) as u64)
+}
+
+/// The EXP bonus of each kill chain, in percent, from a retail capture.
+fn exp_chain_bonus(chain: u32) -> i32 {
+    match chain {
+        0 => 0,
+        1 => 20,
+        2 => 25,
+        3 => 30,
+        _ => 40,
+    }
+}
+
+/// EXP for defeating an enemy of `enemy_level` at `player_level`, before any bonus.
 ///
-/// Retail captures give 45 + 5 × the enemy's level, whatever the player's level:
-/// 50 for level 1 enemies (at player level 3), 55 for level 2 (at 3 and 4) and 65 for level 4 (at 3).
-/// TODO: above level 4 there's no data yet, so it continues from the level 4 value, scaled with
-/// the EXP needed for each level. Level differences aren't handled yet, besides enemies far
-/// below giving nothing.
+/// From retail captures (player levels 3 to 9, enemies 1 to 15), give or take 1:
+/// - the base is 45 + 5 × the enemy's level (level 1: 50, 4: 65, 10: 95, 13: 110, 15: 120),
+///   and enemies above your level don't give more than that.
+/// - enemies more than 2 levels below you give less: 80% at 3 levels below, 68% at 4, 59% at 5
+///   and 48% at 6. 7 to 9 levels below continue that line, and 10 or more give nothing.
+///
+/// TODO: above enemy level 15 there's no data yet, so it continues from the level 15 value, scaled
+/// with the EXP needed for each level.
 pub fn enemy_exp(game_data: &mut GameData, enemy_level: u32, player_level: u32) -> i32 {
     // Highest enemy level with retail data
-    const KNOWN_LEVEL: u32 = 4;
+    const KNOWN_LEVEL: u32 = 15;
     // The EXP table ends at the level cap
     const MAX_ENEMY_EXP_LEVEL: u32 = 100;
-    // Like retail, enemies way below your level ("incredibly easy") don't give EXP
-    const NO_EXP_LEVEL_DIFFERENCE: u32 = 10;
 
     let enemy_level = enemy_level.clamp(1, MAX_ENEMY_EXP_LEVEL);
-    if enemy_level + NO_EXP_LEVEL_DIFFERENCE <= player_level {
-        return 0;
-    }
 
-    let low_level_exp = |level: u32| (45 + 5 * level) as i64;
-    if enemy_level <= KNOWN_LEVEL {
-        return low_level_exp(enemy_level) as i32;
-    }
+    // Percent of the base EXP, by how many levels the enemy is below you
+    let levels_below = player_level.saturating_sub(enemy_level);
+    let percent: i64 = match levels_below {
+        0..=2 => 100,
+        3 => 80,
+        4 => 68,
+        5 => 59,
+        6 => 48,
+        7 => 37,
+        8 => 26,
+        9 => 15,
+        _ => return 0,
+    };
 
-    let reference = game_data.get_max_exp(KNOWN_LEVEL) as i64;
-    let needed = game_data.get_max_exp(enemy_level) as i64;
-    if reference <= 0 {
-        return low_level_exp(KNOWN_LEVEL) as i32;
-    }
-    (needed * low_level_exp(KNOWN_LEVEL) / reference) as i32
+    let base_exp = |level: u32| (45 + 5 * level) as i64;
+    let base = if enemy_level <= KNOWN_LEVEL {
+        base_exp(enemy_level)
+    } else {
+        let reference = game_data.get_max_exp(KNOWN_LEVEL) as i64;
+        let needed = game_data.get_max_exp(enemy_level) as i64;
+        if reference <= 0 {
+            base_exp(KNOWN_LEVEL)
+        } else {
+            needed * base_exp(KNOWN_LEVEL) / reference
+        }
+    };
+
+    (base * percent / 100) as i32
 }

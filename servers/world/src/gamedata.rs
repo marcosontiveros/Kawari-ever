@@ -63,6 +63,7 @@ use icarus::Trait::TraitSheet;
 use icarus::Tribe::TribeRow;
 use icarus::WarpLogic::WarpLogicSheet;
 use icarus::WeatherRate::WeatherRateSheet;
+use icarus::{MonsterNote::MonsterNoteSheet, MonsterNoteTarget::MonsterNoteTargetSheet};
 use icarus::{Tribe::TribeSheet, Warp::WarpSheet};
 use kawari::ipc::zone::{CommonSpawn, DamageElement};
 use parking_lot::Mutex;
@@ -110,6 +111,8 @@ pub struct GameData {
     pub bnpc_base_sheet: BNpcBaseSheet,
     /// Enemy names, in English (for the loot tables).
     pub bnpc_name_sheet: BNpcNameSheet,
+    pub monster_note_sheet: MonsterNoteSheet,
+    pub monster_note_target_sheet: MonsterNoteTargetSheet,
     pub bnpc_customize_sheet: BNpcCustomizeSheet,
     pub item_level_sheet: ItemLevelSheet,
     pub gimmick_rect_sheet: GimmickRectSheet,
@@ -360,6 +363,8 @@ impl GameData {
         load_sheet!(BNpcBaseSheet, bnpc_base_sheet);
         // Always in English: loot tables are named after the English names
         load_sheet!(BNpcNameSheet, bnpc_name_sheet, physis::Language::English);
+        load_sheet!(MonsterNoteSheet, monster_note_sheet);
+        load_sheet!(MonsterNoteTargetSheet, monster_note_target_sheet);
         load_sheet!(BNpcCustomizeSheet, bnpc_customize_sheet);
         load_sheet!(ItemLevelSheet, item_level_sheet);
         load_sheet!(GimmickRectSheet, gimmick_rect_sheet);
@@ -541,6 +546,35 @@ impl GameData {
     }
 
     /// An enemy's name in English (lowercase, like "wharf rat"), from its BNpcName id.
+    /// The hunting log of a classjob (3 for Marauder), from ClassJob's MonsterNote column.
+    /// That column counts from 0 (-1 for classjobs without one), while MonsterNote rows start at
+    /// 10001 for the first one, so the retail ids (30001 for Marauder) are (MonsterNote + 1) * 10000 + n.
+    pub fn get_hunting_log_category(&self, classjob_id: u8) -> Option<u32> {
+        let monster_note = self.classjob_sheet.row(classjob_id as u32)?.MonsterNote;
+        (monster_note >= 0).then(|| monster_note as u32 + 1)
+    }
+
+    /// A hunting log entry (MonsterNote row like 30002): its EXP reward and up to 4 targets, each as
+    /// (BNpcName id, kills needed).
+    pub fn get_hunting_log_entry(&self, id: u32) -> Option<crate::hunting_log::HuntingLogEntry> {
+        let row = self.monster_note_sheet.row(id)?;
+        let mut targets = [(0u32, 0u8); 4];
+        for (i, target) in targets.iter_mut().enumerate() {
+            let count = row.Count[i];
+            let target_id = row.MonsterNoteTarget[i];
+            if count == 0 || target_id == 0 {
+                continue;
+            }
+            if let Some(target_row) = self.monster_note_target_sheet.row(target_id as u32) {
+                *target = (target_row.BNpcName as u32, count);
+            }
+        }
+        Some(crate::hunting_log::HuntingLogEntry {
+            reward_exp: row.Reward,
+            targets,
+        })
+    }
+
     pub fn get_bnpc_name_english(&self, name_id: u32) -> Option<String> {
         self.bnpc_name_sheet
             .row(name_id)

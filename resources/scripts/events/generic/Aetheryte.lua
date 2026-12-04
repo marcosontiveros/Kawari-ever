@@ -15,10 +15,12 @@ function aetheryteId()
     return EVENT_ID & 0xFFFF
 end
 
+-- UnlockLink for the Teleport command
+UNLOCK_TELEPORT = 4
+
 function onTalk(target, player)
     if not player:has_aetheryte(aetheryteId()) then
-        -- Attune with the "Attuning" bar first, the menu shows up afterwards (onEventActionFinished)
-        -- TODO: check this against a retail capture, so far only the nested attune in Close to Home is captured
+        -- Attune with the "Attuning" bar first (onEventActionFinished)
         player:event_action(ATTUNE_EVENT_ACTION)
         return
     end
@@ -26,9 +28,15 @@ function onTalk(target, player)
     player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {0})
 end
 
+-- Like retail (Summerford Farms): after the bar, the aetheryte is unlocked, then Teleport if it's the
+-- player's first one, then a QuestNotice with 1 ("attuned"), and the event ends without showing the menu.
 function onEventActionFinished(player)
     player:unlock_aetheryte(1, aetheryteId())
-    player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {0})
+    if not player:has_unlock(UNLOCK_TELEPORT) then
+        player:unlock(UNLOCK_TELEPORT)
+    end
+    player:send_quest_notice(EVENT_ID, 0, {1})
+    player:finish_event()
 end
 
 function onReturn(scene, results, player)

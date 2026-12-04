@@ -4,12 +4,15 @@ use crate::{
     Event, ItemInfoQuery, ZoneConnection,
     common::adjust_quest_id,
     event::{EventHandler, dispatch_event},
+    hunting_log::{HuntingLogData, HuntingLogUpdate, record_kill},
     inventory::{CrystalKind, Item, Storage},
     lua::LuaPlayer,
     zone_connection::PersistentQuest,
 };
 use kawari::{
-    common::{ERR_INVENTORY_ADD_FAILED, HandlerId, HandlerType, ObjectTypeId, ObjectTypeKind},
+    common::{
+        ERR_INVENTORY_ADD_FAILED, HandlerId, HandlerType, ObjectId, ObjectTypeId, ObjectTypeKind,
+    },
     constants::COMPLETED_QUEST_BITMASK_SIZE,
     ipc::zone::{
         ActiveQuest, EventType, QuestActiveList, QuestTracker, ServerZoneIpcData,
@@ -453,6 +456,147 @@ impl ZoneConnection {
         lua_player.queued_tasks.append(&mut self.queued_tasks);
         self.process_lua_player(lua_player, events).await;
         lua_player.player_data = self.player_data.clone();
+    }
+
+    /// Called when this player uses an action on something that isn't an actor the server spawned,
+    /// like a quest NPC. Retail then starts an `ActionResult` event for the quest that asked for it
+    /// (Heavy Swing on the NPCs in the Marauder quest, for example).
+    pub async fn on_action_used(
+        &mut self,
+        target: ObjectTypeId,
+        action_id: u32,
+        lua_player: &mut LuaPlayer,
+        events: &mut Vec<(Box<dyn EventHandler>, Event)>,
+    ) {
+        if !events.is_empty() {
+            return;
+        }
+
+        // Retail's events use the layout id (like 0x3D3DB9 for the rocks in the Marauder quest).
+        // If the client targeted a spawned event object by its actor id, use its layout id instead.
+        let mut target = target;
+        if let Some(layout_id) = self.cached_eobj_layout_ids.get(&target.object_id) {
+            target.object_id = ObjectId(*layout_id);
+        }
+
+        // Only layout objects (NPCs, event objects): enemies and players have much bigger ids
+        if target.object_id.0 == 0 || target.object_id.0 >= 0x1000_0000 {
+            return;
+        }
+
+        let quest_ids: Vec<u16> = self
+            .player_data
+            .quest
+            .active
+            .0
+            .iter()
+            .map(|quest| quest.id)
+            .collect();
+
+        lua_player.player_data = self.player_data.clone();
+
+        let actor_id = self.player_data.character.actor_id;
+        for quest_id in quest_ids {
+            let handler_id = HandlerId::new(HandlerType::Quest, quest_id);
+            let Some(handler) = dispatch_event(
+                handler_id,
+                None,
+                self.game_data.clone(),
+                self,
+                actor_id,
+                None,
+                self.database.clone(),
+            ) else {
+                continue;
+            };
+
+            if !handler.wants_action_result(lua_player, target, action_id) {
+                continue;
+            }
+
+            tracing::info!("Action {action_id} used on {target:?}, running quest {quest_id}");
+
+            if self
+                .start_event(
+                    target,
+                    handler_id,
+                    EventType::ActionResult,
+                    action_id,
+                    events,
+                    lua_player,
+                )
+                .await
+                && let Some(event) = events.last()
+            {
+                event
+                    .0
+                    .on_action_result(&event.1, target, action_id, lua_player)
+                    .await;
+            }
+            return;
+        }
+    }
+
+    /// Counts a kill for the current classjob's hunting log, and gives the entry's EXP when complete.
+    /// Retail sends this right after the enemy is defeated, before the EXP for the kill itself.
+    pub async fn record_hunting_log_kill(&mut self, name_id: u32) {
+        let classjob = self.player_data.classjob.current_class as u8;
+        let Some(category) = self.game_data.lock().get_hunting_log_category(classjob) else {
+            return;
+        };
+
+        let mut data = HuntingLogData::from_json(&self.player_data.hunting_log.data);
+        let progress = data.logs.entry(category).or_default();
+        let updates = {
+            let game_data = self.game_data.lock();
+            record_kill(progress, category, name_id, |id| {
+                game_data.get_hunting_log_entry(id)
+            })
+        };
+        if updates.is_empty() {
+            return;
+        }
+        self.player_data.hunting_log.data = data.to_json();
+
+        for update in updates {
+            match update {
+                HuntingLogUpdate::Kill {
+                    entry,
+                    target_index,
+                    kills,
+                } => {
+                    self.actor_control_self(
+                        kawari::ipc::zone::ActorControlCategory::HuntingLogKill {
+                            entry,
+                            target_index,
+                            kills,
+                            unk: 0,
+                        },
+                    )
+                    .await;
+                }
+                HuntingLogUpdate::EntryComplete {
+                    entry,
+                    needed,
+                    reward_exp,
+                } => {
+                    self.actor_control_self(
+                        kawari::ipc::zone::ActorControlCategory::HuntingLogEntryComplete {
+                            entry,
+                            needed,
+                        },
+                    )
+                    .await;
+                    if reward_exp > 0 {
+                        self.add_exp(reward_exp as i32).await;
+                    }
+                }
+                HuntingLogUpdate::RankComplete { rank } => {
+                    // TODO: retail surely shows something here, it isn't captured yet
+                    tracing::info!("Hunting log {category}: rank {} complete", rank + 1);
+                }
+            }
+        }
     }
 
     pub async fn incomplete_quest(&mut self, id: u32) {

@@ -60,6 +60,7 @@ impl ZoneConnection {
         self.synced_level = None;
         self.cached_eobj_base_ids.clear();
         self.cached_eobj_args2.clear();
+        self.cached_eobj_layout_ids.clear();
 
         let bound_by_duty = matches!(lua_zone.query, InstanceQuery::InstancedContent { .. });
 

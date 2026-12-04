@@ -196,6 +196,8 @@ async fn initial_setup(
                     content_handler_id: None,
                     cached_eobj_base_ids: HashMap::new(),
                     cached_eobj_args2: HashMap::new(),
+                    cached_eobj_layout_ids: HashMap::new(),
+                    exp_chain: None,
                 };
 
                 // Handle setup before passing off control to the zone connection.
@@ -2103,6 +2105,18 @@ async fn process_packet(
                                     request.clone(),
                                 ))
                                 .await;
+
+                            // Some quests react to actions used on their NPCs
+                            if request.action_type == kawari::ipc::zone::ActionType::Action {
+                                connection
+                                    .on_action_used(
+                                        request.target,
+                                        request.action_id,
+                                        lua_player,
+                                        events,
+                                    )
+                                    .await;
+                            }
                         }
                         ClientZoneIpcData::PingSync { timestamp, .. } => {
                             // this is *usually* sent in response, but not always
@@ -4478,7 +4492,8 @@ async fn process_server_msg(
                 connection.record_fate_completion();
             }
             FromServer::EnemyKilled(base_id, name_id, enemy_actor_id, level) => {
-                // Like retail: EXP first, then the loot, then the quest progress
+                // Like retail: the hunting log first, then the EXP, the loot and the quest progress
+                connection.record_hunting_log_kill(name_id).await;
                 connection.gain_enemy_exp(enemy_actor_id, level).await;
                 connection.gain_enemy_loot(name_id).await;
                 connection

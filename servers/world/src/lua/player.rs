@@ -742,6 +742,9 @@ impl UserData for LuaPlayer {
             this.unlock_aetheryte(unlock, id);
             Ok(())
         });
+        methods.add_method("has_unlock", |_, this, id: u32| {
+            Ok(this.player_data.unlock.unlocks.contains(id))
+        });
         methods.add_method_mut("unlock", |_, this, action_id: u32| {
             this.unlock(action_id);
             Ok(())

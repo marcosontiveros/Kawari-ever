@@ -55,10 +55,19 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 
 ## `avance/v0.4.0`
 
-- [ ] **Experiencia al matar** (validar en el juego). Flujo del retail: 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), botín y luego el progreso de misión. El bonus de descanso solo se aplica a los enemigos. Cantidad: 45 + 5 × nivel del enemigo, sin depender del nivel del jugador (retail: nivel 1 → 50, nivel 2 → 55, nivel 3 → 60 a nivel 4 y 5 del jugador, nivel 4 → 65; killmobs.txt y exp2.txt). Falta:
-  - Enemigos de nivel 5 o más (ahora se escala desde el nivel 4 con `ExpToNext`, sin confirmar).
-  - Diferencia de nivel con el jugador.
-  - El bonus de 2 % de un kill (51 en lugar de 50) y la categoría 12 (`0 10000`) que llegó antes de un kill de nivel 4.
+- [ ] **Experiencia al matar** (validar en el juego). Flujo del retail: 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, hunting log (cat. 542/543 y su EXP), kill chain (cat. 12), mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), botín y luego el progreso de misión. Base: 45 + 5 × nivel del enemigo (confirmado del nivel 1 al 15, ±1). Enemigos más de 2 niveles por debajo dan menos: 80 % (3 niveles), 68 % (4), 59 % (5), 48 % (6); de 7 a 9 se extrapola, y 10 o más dan 0 (full.txt). Bonus como retail, redondeando hacia arriba: descanso +50 % (antes Kawari duplicaba la EXP por un error de redondeo) y kill chain +20/25/30/40 % (cadena 1 a 4; ventana de 100 s que baja 20 s por cadena; solo enemigos de tu nivel o más). Falta:
+  - Enemigos de nivel 16 o más (se escala desde el 15 con `ExpToNext`, sin confirmar).
+  - Qué pasa después de la cadena 4, y los +1 %/+2 % de algunos kills con cadena 0.
+- [ ] **Hunting log** (validar en el juego). Progreso en la tabla nueva `hunting_log` (migración `hunting_log`, que también se aplica a bases de datos existentes). Por kill: ACS 542 (entrada, objetivo, kills); al completarla, ACS 543 (entrada, kills necesarios) y la EXP de `MonsterNote.Reward`. Entradas = (MonsterNote de ClassJob + 1) × 10000 + rango × 10 + 1..10 (30001-30010 para el rango 1 de Marauder). Falta:
+  - Confirmar que la columna `MonsterNote` de ClassJob cuenta desde 0 (si el Marauder sale como 40001 en vez de 30001, es eso).
+  - La ventana del hunting log (los paquetes cuando la abres), para que muestre el progreso guardado.
+  - Qué manda el retail al completar un rango.
+  - Los hunting logs de Grand Company.
+- [ ] **Misiones de full.txt** (validar en el juego): quest de Marauder 313 (rocas con Heavy Swing → evento `ActionResult`, tipo 18), On to Summerford (462), Fool Me Once (663) y la aceptación de Dressed to Call (463). Falta:
+  - La duty de la 313 (quest battle 25, territorio 262): por ahora se da por ganada.
+  - El resto de Dressed to Call.
+- [ ] **Aetheryte**: al sintonizar, barra de 5 s, ACS 509, Teleport (unlock 4) si es el primero, `QuestNotice` 0 [1] y fin, sin menú (como el retail en Summerford Farms).
+- [ ] **Berserk y Rampart**: dan su estado (86 y 1191), pero sus efectos (crítico y golpe directo garantizados, -20 % de daño recibido) todavía no se aplican al daño.
 - [ ] **Botín** (validar en el juego). Tablas de Sapphire en `resources/loot_tables/` (309), buscadas por el nombre en inglés del enemigo (`BNpcName`). Paquetes como el retail: ACS 42, `LootMessage` (opcode 773), `InventoryActionAck` y `UpdateInventorySlot`. Solo el 25 % de los kills tira su tabla (`enemy_loot_chance`): en killmobs.txt soltaron Animal Skin 3 de 12 enemigos de FATE, y ninguno de 6 normales, mientras que las tablas de Sapphire darían algo casi siempre. Falta:
   - Más capturas para ajustar la probabilidad por enemigo.
   - Objetos HQ (se dan como NQ).

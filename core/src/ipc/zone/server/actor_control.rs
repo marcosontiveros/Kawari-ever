@@ -139,6 +139,37 @@ pub enum ActorControlCategory {
         source_actor_id: u32,
     },
 
+    /// The kill chain message ("Chain 2"), sent before the EXP of the kill. From a retail capture.
+    #[brw(magic = 12u32)]
+    ExpChain {
+        /// 0 for the first kill, then 1, 2...
+        chain: u32,
+        /// How long the next kill has to keep the chain going, in hundredths of a second
+        /// (10000 for chain 0, then 2000 less for each one).
+        window: u32,
+    },
+
+    /// A kill counted for a hunting log entry ("Wharf Rat 1/3"). From a retail capture.
+    #[brw(magic = 542u32)]
+    HuntingLogKill {
+        /// The entry (MonsterNote row, like 30002).
+        entry: u32,
+        /// Which of its (up to 4) targets.
+        target_index: u32,
+        /// Kills so far.
+        kills: u32,
+        unk: u32,
+    },
+
+    /// A hunting log entry is complete. Its EXP reward comes right after. From a retail capture.
+    #[brw(magic = 543u32)]
+    HuntingLogEntryComplete {
+        /// The entry (MonsterNote row, like 30002).
+        entry: u32,
+        /// The kills it needed (3 in every captured entry).
+        needed: u32,
+    },
+
     /// Only updates the UI, it's wiped on the next ClassInfo update.
     #[brw(magic = 8u32)]
     UnlockClass { classjob_id: u32 },
