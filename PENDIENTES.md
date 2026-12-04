@@ -55,8 +55,15 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 
 ## `avance/v0.4.0`
 
-- [ ] **Experiencia al matar.** Hecho el flujo del retail (kill1/kill2.txt): 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), y luego el progreso de misión. El bonus de descanso ya no se aplica a las misiones, solo a los enemigos. Falta la cantidad: ahora es una estimación (50 EXP a nivel 3 escalado con `ExpToNext` del nivel del enemigo). Hacen falta kills a varios niveles con `capture-dump combat` (líneas `SPAWN`, `EXP`, `EXPSET`, `CHAIN?`) para la fórmula, la diferencia de nivel y la cadena (un kill del retail dio `bonus 2`).
-- [ ] **Loot.** Ninguno de los kills capturados soltó botín (los 9 objetos de kill1 son el equipo inicial registrándose, `UpdateInventorySlot` al contenedor 1000 + cat. 517). Falta una captura con botín real. Plan: copiar las 310 tablas de `data/lootTables/bnpc` de Sapphire, enlazarlas por el nombre en inglés del monstruo (Wharf Rat → `bnpc_wharfRat`) y añadir los objetos al inventario al morir. Los objetos de misión los da cada script de misión, no estas tablas.
+- [ ] **Experiencia al matar** (validar en el juego). Flujo del retail: 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), botín y luego el progreso de misión. El bonus de descanso solo se aplica a los enemigos. Cantidad: 45 + 5 × nivel del enemigo, sin depender del nivel del jugador (retail: nivel 1 → 50, nivel 2 → 55, nivel 4 → 65; killmobs.txt). Falta:
+  - Enemigos de nivel 5 o más (ahora se escala desde el nivel 4 con `ExpToNext`, sin confirmar).
+  - Diferencia de nivel con el jugador.
+  - El bonus de 2 % de un kill (51 en lugar de 50) y la categoría 12 (`0 10000`) que llegó antes de un kill de nivel 4.
+- [ ] **Botín** (validar en el juego). Tablas de Sapphire en `resources/loot_tables/` (309), buscadas por el nombre en inglés del enemigo (`BNpcName`). Paquetes como el retail: ACS 42, `LootMessage` (opcode 773), `InventoryActionAck` y `UpdateInventorySlot`. Solo el 25 % de los kills tira su tabla (`enemy_loot_chance`): en killmobs.txt soltaron Animal Skin 3 de 12 enemigos de FATE, y ninguno de 6 normales, mientras que las tablas de Sapphire darían algo casi siempre. Falta:
+  - Más capturas para ajustar la probabilidad por enemigo.
+  - Objetos HQ (se dan como NQ).
+  - Aviso de inventario lleno.
+  - Botín para el grupo.
 - [ ] **Pregenerar navmesh.** Modo de `kawari-navimesh` que recorra las zonas del cliente (por defecto campo y ciudades, opción para todas), se salte las que ya existan y las guarde en `navimesh_path`.
 
 ## Otros

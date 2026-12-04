@@ -363,6 +363,10 @@ ServerZoneIpcType:
   comment: Like QuestNotice with up to 4 values, used for quest items (count, total and the item's icon).
   opcode: 446
   size: 24
+- name: LootMessage
+  comment: Sent when an enemy drops an item for you (like 2 Animal Skins), before the inventory update.
+  opcode: 773
+  size: 32
 - name: FinishQuest
   comment: Sent by the server when finshing a quest.
   opcode: 755

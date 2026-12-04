@@ -259,6 +259,10 @@ pub enum ActorControlCategory {
         unlocked: bool,
     },
 
+    /// Unknown, retail sends it (with no values) right before an enemy's loot (`LootMessage`).
+    #[brw(magic = 42u32)]
+    LootIncoming,
+
     /// Sets the EXP, but doesn't display anything visually.
     #[brw(magic = 43u32)]
     SetEXP {

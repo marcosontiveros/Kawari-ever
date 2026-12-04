@@ -618,6 +618,18 @@ pub enum ServerZoneIpcData {
         num_args: u8,
         args: [u32; 4],
     },
+    /// An item dropped by an enemy. Retail sends it 2 seconds after the enemy dies, right after
+    /// the EXP, followed by `InventoryActionAck` and the `UpdateInventorySlot` with the new stack.
+    LootMessage {
+        /// Always 3 in retail captures.
+        kind: u32,
+        /// Who gets the item.
+        actor_id: ObjectId,
+        item_id: u32,
+        /// How many were obtained (not the stack's new total).
+        #[brw(pad_after = 16)]
+        quantity: u32,
+    },
     FinishQuest {
         /// Row ID - 65535
         quest_id: u16,

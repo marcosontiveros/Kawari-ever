@@ -373,6 +373,11 @@ pub struct WorldConfig {
     #[serde(default = "WorldConfig::default_generate_navmesh")]
     pub generate_navmesh: bool,
 
+    /// Chance (0-100) that a defeated enemy rolls its loot table. Retail drops far less often
+    /// than the tables alone would: about a quarter of the kills in the captures so far.
+    #[serde(default = "WorldConfig::default_enemy_loot_chance")]
+    pub enemy_loot_chance: u8,
+
     /// The active festivals.
     #[serde(default = "WorldConfig::default_active_festivals")]
     pub active_festivals: [u16; 8],
@@ -402,6 +407,7 @@ impl Default for WorldConfig {
             enable_packet_compression: Self::default_packet_compression(),
             login_message: Self::default_login_message(),
             generate_navmesh: Self::default_generate_navmesh(),
+            enemy_loot_chance: Self::default_enemy_loot_chance(),
             active_festivals: Self::default_active_festivals(),
             accept_new_characters: Self::default_accept_new_characters(),
             exp_bonus: Self::default_exp_bonus(),
@@ -441,6 +447,10 @@ impl WorldConfig {
 
     fn default_generate_navmesh() -> bool {
         true
+    }
+
+    fn default_enemy_loot_chance() -> u8 {
+        25
     }
 
     fn default_active_festivals() -> [u16; 8] {

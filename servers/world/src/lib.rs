@@ -40,6 +40,9 @@ pub mod auracite;
 /// Inventory and storage management.
 pub mod inventory;
 
+/// Enemy loot tables.
+pub mod loot;
+
 mod bitmask;
 pub use bitmask::{Bitmask, QuestBitmask};
 

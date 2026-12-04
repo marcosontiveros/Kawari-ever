@@ -1127,14 +1127,16 @@ mod damage_tests {
 
 /// EXP for defeating an enemy of `enemy_level` at `player_level`.
 ///
-/// TODO: this is an estimate. The only retail data so far is a level 3 player getting 50 EXP from
-/// low level Limsa enemies (Wharf Rat, Little Ladybug), so it scales that point with the EXP needed
-/// for the enemy's level. Level differences aren't handled yet, besides enemies far below giving nothing.
+/// Retail captures give 45 + 5 × the enemy's level, whatever the player's level:
+/// 50 for level 1 enemies (at player level 3), 55 for level 2 (at 3 and 4) and 65 for level 4 (at 3).
+/// TODO: above level 4 there's no data yet, so it continues from the level 4 value, scaled with
+/// the EXP needed for each level. Level differences aren't handled yet, besides enemies far
+/// below giving nothing.
 pub fn enemy_exp(game_data: &mut GameData, enemy_level: u32, player_level: u32) -> i32 {
-    const RETAIL_LEVEL: u32 = 3;
+    // Highest enemy level with retail data
+    const KNOWN_LEVEL: u32 = 4;
     // The EXP table ends at the level cap
     const MAX_ENEMY_EXP_LEVEL: u32 = 100;
-    const RETAIL_EXP: i64 = 50;
     // Like retail, enemies way below your level ("incredibly easy") don't give EXP
     const NO_EXP_LEVEL_DIFFERENCE: u32 = 10;
 
@@ -1143,10 +1145,15 @@ pub fn enemy_exp(game_data: &mut GameData, enemy_level: u32, player_level: u32) 
         return 0;
     }
 
-    let reference = game_data.get_max_exp(RETAIL_LEVEL) as i64;
+    let low_level_exp = |level: u32| (45 + 5 * level) as i64;
+    if enemy_level <= KNOWN_LEVEL {
+        return low_level_exp(enemy_level) as i32;
+    }
+
+    let reference = game_data.get_max_exp(KNOWN_LEVEL) as i64;
     let needed = game_data.get_max_exp(enemy_level) as i64;
     if reference <= 0 {
-        return 0;
+        return low_level_exp(KNOWN_LEVEL) as i32;
     }
-    (needed * RETAIL_EXP / reference) as i32
+    (needed * low_level_exp(KNOWN_LEVEL) / reference) as i32
 }

@@ -175,6 +175,7 @@ fn main() {
             class_info: opcode_of("UpdateClassInfo"),
             actor_control: opcode_of("ActorControl"),
             actor_control_self: opcode_of("ActorControlSelf"),
+            loot_message: opcode_of("LootMessage"),
         };
         for packet in &packets {
             let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
@@ -449,6 +450,7 @@ struct CombatOpcodes {
     class_info: Option<u16>,
     actor_control: Option<u16>,
     actor_control_self: Option<u16>,
+    loot_message: Option<u16>,
 }
 
 fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
@@ -570,6 +572,16 @@ fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<St
             "DEFEAT {:08X} by {:08X}",
             packet.source_actor,
             read_u32(data, 4)?
+        ));
+    }
+    // An item dropped by an enemy: kind, who gets it, item id, quantity
+    if opcode == opcodes.loot_message {
+        return Some(format!(
+            "LOOT   {:08X} item {} x{} (kind {})",
+            read_u32(data, 4)?,
+            read_u32(data, 8)?,
+            read_u32(data, 12)?,
+            read_u32(data, 0)?
         ));
     }
     if opcode == opcodes.actor_control_self {
@@ -1218,6 +1230,7 @@ mod tests {
             class_info: Some(488),
             actor_control: Some(373),
             actor_control_self: Some(846),
+            loot_message: Some(773),
         };
         // A Little Ladybug's skill from a retail capture: 4 damage plus a combo effect
         let mut data = vec![0u8; 124];

@@ -8,6 +8,7 @@ use icarus::Aetheryte::AetheryteSheet;
 use icarus::AetheryteSystemDefine::AetheryteSystemDefineSheet;
 use icarus::BNpcBase::BNpcBaseSheet;
 use icarus::BNpcCustomize::BNpcCustomizeSheet;
+use icarus::BNpcName::BNpcNameSheet;
 use icarus::BaseParam::BaseParamSheet;
 use icarus::Battalion::BattalionSheet;
 use icarus::ClassJob::ClassJobSheet;
@@ -107,6 +108,8 @@ pub struct GameData {
     pub switch_talk_sheet: SwitchTalkVariationSheet,
     pub param_grow_sheet: ParamGrowSheet,
     pub bnpc_base_sheet: BNpcBaseSheet,
+    /// Enemy names, in English (for the loot tables).
+    pub bnpc_name_sheet: BNpcNameSheet,
     pub bnpc_customize_sheet: BNpcCustomizeSheet,
     pub item_level_sheet: ItemLevelSheet,
     pub gimmick_rect_sheet: GimmickRectSheet,
@@ -318,11 +321,14 @@ impl GameData {
 
         macro_rules! load_sheet {
             ($sheet_struct:ident, $sheet_name:ident) => {
+                load_sheet!($sheet_struct, $sheet_name, config.world.language());
+            };
+            ($sheet_struct:ident, $sheet_name:ident, $language:expr) => {
                 let game_data = game_data_mutex.clone();
                 let game_path = game_path.clone();
                 let unpack_path = config.filesystem.unpack_path.clone();
                 let additional_search_paths = config.filesystem.additional_search_paths.clone();
-                let language = config.world.language();
+                let language = $language;
                 set.spawn(async move {
                     let sheet = $sheet_struct::read_from(
                         &mut setup_resource(&game_path, &unpack_path, &additional_search_paths),
@@ -352,6 +358,8 @@ impl GameData {
         load_sheet!(SwitchTalkVariationSheet, switch_talk_sheet);
         load_sheet!(ParamGrowSheet, param_grow_sheet);
         load_sheet!(BNpcBaseSheet, bnpc_base_sheet);
+        // Always in English: loot tables are named after the English names
+        load_sheet!(BNpcNameSheet, bnpc_name_sheet, physis::Language::English);
         load_sheet!(BNpcCustomizeSheet, bnpc_customize_sheet);
         load_sheet!(ItemLevelSheet, item_level_sheet);
         load_sheet!(GimmickRectSheet, gimmick_rect_sheet);
@@ -530,6 +538,14 @@ impl GameData {
             .row(item_id)
             .map(|row| row.Quest)
             .filter(|quest| *quest != 0)
+    }
+
+    /// An enemy's name in English (lowercase, like "wharf rat"), from its BNpcName id.
+    pub fn get_bnpc_name_english(&self, name_id: u32) -> Option<String> {
+        self.bnpc_name_sheet
+            .row(name_id)
+            .map(|row| row.Singular.to_string())
+            .filter(|name| !name.is_empty())
     }
 
     /// Cast time in seconds of an EventAction (the interaction bar), if it exists.
