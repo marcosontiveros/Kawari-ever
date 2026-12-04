@@ -216,7 +216,9 @@ impl Navmesh {
         }
     }
 
-    pub fn find_wander_position(&mut self, position: Vec3A) -> Vec3A {
+    /// A random point on the navmesh near `position`, or None if `position` isn't on the navmesh
+    /// (some spawn points from Sapphire are a bit off it).
+    pub fn find_wander_position(&mut self, position: Vec3A) -> Option<Vec3A> {
         unsafe {
             let mut filter = dtQueryFilter {
                 m_areaCost: [0.0; 64],
@@ -233,20 +235,25 @@ impl Navmesh {
             let mut random_ref = 0;
             let mut random_pt = [0.0; 3];
 
-            assert!(
-                dtNavMeshQuery_findRandomPointAroundCircle(
-                    self.navmesh_query,
-                    start_poly,
-                    &position.x,
-                    max_radius,
-                    &filter,
-                    Some(frand),
-                    &mut random_ref,
-                    random_pt.as_mut_ptr()
-                ) == DT_SUCCESS
-            );
+            if start_poly == 0 {
+                return None;
+            }
 
-            Vec3A::from_array(random_pt)
+            let status = dtNavMeshQuery_findRandomPointAroundCircle(
+                self.navmesh_query,
+                start_poly,
+                &position.x,
+                max_radius,
+                &filter,
+                Some(frand),
+                &mut random_ref,
+                random_pt.as_mut_ptr(),
+            );
+            if status != DT_SUCCESS {
+                return None;
+            }
+
+            Some(Vec3A::from_array(random_pt))
         }
     }
 

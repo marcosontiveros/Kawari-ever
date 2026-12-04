@@ -237,7 +237,17 @@ fn server_logic_tick(
         for instance in &mut data.instances {
             let mut haters = HashMap::new();
             watchdog::stage("npc_behavior");
+            let npc_start = Instant::now();
             npc_behavior::npc_behavior(network.clone(), game_data.clone(), instance, &mut haters);
+            let npc_time = npc_start.elapsed();
+            if npc_time > Duration::from_millis(250) {
+                tracing::warn!(
+                    "npc_behavior took {} ms for territory {} ({} actors)",
+                    npc_time.as_millis(),
+                    instance.zone.id,
+                    instance.actors.len()
+                );
+            }
             watchdog::stage("server_logic_tick: player area checks");
 
             let mut actors_now_gimmick_jumping = Vec::new();
@@ -2457,12 +2467,14 @@ fn run_server_tick(
 ) {
     // Execute general server logic
     watchdog::stage("server_logic_tick");
+    let tick_start = Instant::now();
     server_logic_tick(
         data.clone(),
         network.clone(),
         game_data.clone(),
         lua.clone(),
     );
+    let logic_time = tick_start.elapsed();
 
     // Execute list of queued tasks
     {
@@ -2741,5 +2753,16 @@ fn run_server_tick(
                 }
             }
         }
+    }
+
+    // A slow tick makes everything look frozen (enemies stop moving, actions don't happen).
+    let tick_time = tick_start.elapsed();
+    if tick_time > Duration::from_millis(500) {
+        tracing::warn!(
+            "Server tick took {} ms (general logic {} ms, queued tasks {} ms)",
+            tick_time.as_millis(),
+            logic_time.as_millis(),
+            (tick_time - logic_time).as_millis()
+        );
     }
 }

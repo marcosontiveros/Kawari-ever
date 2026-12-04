@@ -224,11 +224,10 @@ pub fn npc_behavior(
                 {
                     // TODO: don't wander too far off
                     super::watchdog::stage("npc_behavior: find_wander_position");
-                    *current_target = Some(NpcTarget::Position(
-                        instance
-                            .navmesh
-                            .find_wander_position(spawn.common.position.0),
-                    ));
+                    *current_target = instance
+                        .navmesh
+                        .find_wander_position(spawn.common.position.0)
+                        .map(NpcTarget::Position);
                     super::watchdog::stage("npc_behavior: updating npcs");
                     *last_wander_timestamp = Instant::now();
                 }
