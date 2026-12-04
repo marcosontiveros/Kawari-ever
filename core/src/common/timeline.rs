@@ -114,7 +114,11 @@ mod tests {
 
     fn fired(timeline: &Timeline, until: i64) -> Vec<i64> {
         (0..=until)
-            .filter(|seconds| !timeline.points_at(timeline.position_at(*seconds)).is_empty())
+            .filter(|seconds| {
+                !timeline
+                    .points_at(timeline.position_at(*seconds))
+                    .is_empty()
+            })
             .collect()
     }
 
@@ -125,7 +129,10 @@ mod tests {
 
     #[test]
     fn several_points_all_repeat() {
-        assert_eq!(fired(&timeline(&[12, 24]), 72), vec![12, 24, 36, 48, 60, 72]);
+        assert_eq!(
+            fired(&timeline(&[12, 24]), 72),
+            vec![12, 24, 36, 48, 60, 72]
+        );
         assert_eq!(fired(&timeline(&[7, 17]), 34), vec![7, 17, 24, 34]);
     }
 

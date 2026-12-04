@@ -131,6 +131,11 @@ pub const MAXIMUM_FATES: usize = 5;
 /// How long until a normal mob respawns.
 pub const MOB_RESPAWN_TIME: Duration = Duration::from_mins(2);
 
+/// Enemies further than this from every player (ignoring height) sleep, like retail: they don't wander,
+/// pathfind or play their timeline, so big zones don't overload the server. It's the client's normal
+/// view distance, so every enemy a player can see stays awake.
+pub const MOB_ACTIVE_RANGE: f32 = 100.0;
+
 /// How long until a normal mob decides to move to a new location.
 pub const MOB_WANDER_TIME: Duration = Duration::from_secs(10);
 

@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     f32::consts::PI,
     sync::Arc,
     time::{Duration, Instant},
@@ -8,9 +8,9 @@ use std::{
 use glam::Vec3A;
 use kawari::{
     common::{
-        AUTO_ATTACK_RATE, JumpState, MINIMUM_PATHFINDING_DISTANCE, MOB_WANDER_TIME,
-        MoveAnimationState, MoveAnimationType, ObjectId, ObjectTypeId, ObjectTypeKind, Position,
-        TimepointData,
+        AUTO_ATTACK_RATE, JumpState, MINIMUM_PATHFINDING_DISTANCE, MOB_ACTIVE_RANGE,
+        MOB_WANDER_TIME, MoveAnimationState, MoveAnimationType, ObjectId, ObjectTypeId,
+        ObjectTypeKind, Position, TimepointData,
     },
     ipc::zone::{
         ActionRequest, ActionType, ActorControlCategory, CharacterDataFlag, ServerZoneIpcData,
@@ -29,6 +29,40 @@ use crate::{
     },
 };
 
+/// The NPCs that should be updated this tick: the ones fighting or following someone, and the ones
+/// near a player. The rest sleep, see `MOB_ACTIVE_RANGE`.
+fn awake_npcs(instance: &Instance) -> HashSet<ObjectId> {
+    let player_positions: Vec<Vec3A> = instance
+        .actors
+        .values()
+        .filter(|actor| matches!(actor, NetworkedActor::Player { .. }))
+        .map(|actor| actor.position().0 * Vec3A::new(1.0, 0.0, 1.0))
+        .collect();
+
+    instance
+        .actors
+        .iter()
+        .filter_map(|(id, actor)| {
+            let NetworkedActor::Npc {
+                state,
+                navmesh_target,
+                spawn,
+                ..
+            } = actor
+            else {
+                return None;
+            };
+            let busy = matches!(navmesh_target, Some(NpcTarget::Actor(_)))
+                || matches!(state, NpcState::Hate | NpcState::Follow);
+            let position = spawn.common.position.0 * Vec3A::new(1.0, 0.0, 1.0);
+            let near_player = player_positions
+                .iter()
+                .any(|player| player.distance(position) < MOB_ACTIVE_RANGE);
+            (busy || near_player).then_some(*id)
+        })
+        .collect()
+}
+
 /// Updates NPCs in this instance.
 pub fn npc_behavior(
     network: Arc<Mutex<NetworkState>>,
@@ -43,9 +77,13 @@ pub fn npc_behavior(
     let mut actor_moves = Vec::new();
     let mut target_actor_pos = HashMap::new();
     let enemies = instance.find_possible_enemies();
+    let awake = awake_npcs(instance);
 
     // const pass
     for (id, actor) in &instance.actors {
+        if !awake.contains(id) {
+            continue;
+        }
         if let NetworkedActor::Npc {
             navmesh_path: current_path,
             navmesh_path_lerp: current_path_lerp,
@@ -145,6 +183,9 @@ pub fn npc_behavior(
     super::watchdog::stage("npc_behavior: updating npcs");
     // mut pass
     for (id, actor) in &mut instance.actors {
+        if !awake.contains(id) {
+            continue;
+        }
         if let NetworkedActor::Npc {
             state,
             navmesh_path: current_path,
