@@ -102,6 +102,12 @@ fn tables() -> &'static HashMap<String, LootTable> {
     })
 }
 
+/// Loads the loot tables now. Do it at startup: loading them in the middle of the first kill blocks that
+/// player's connection for seconds.
+pub fn preload_loot_tables() {
+    tables();
+}
+
 /// Picks one item by weight, like Sapphire's `LootTableMgr::pickWeightedItem`.
 fn pick_weighted(items: &[LootItem]) -> Option<usize> {
     let total: u32 = items.iter().map(|item| item.weight).sum();

@@ -63,7 +63,7 @@ fn spawn_main_loop(
     game_data: Arc<Mutex<GameData>>,
     database: Arc<Mutex<WorldDatabase>>,
 ) -> (ServerHandle, JoinHandle<()>) {
-    let (send, recv) = channel(64);
+    let (send, recv) = channel(CLIENT_QUEUE_SIZE);
 
     let handle = ServerHandle {
         chan: send,
@@ -323,7 +323,7 @@ struct ClientChatData {
 
 /// Spawn a new chat connection for an incoming client.
 fn spawn_chat_connection(connection: ChatConnection) {
-    let (send, recv) = channel(64);
+    let (send, recv) = channel(CLIENT_QUEUE_SIZE);
 
     let id = &connection.id.clone();
     let actor_id = &connection.player_data.actor_id.clone();
@@ -474,9 +474,13 @@ struct ClientZoneData {
     connection: ZoneConnection,
 }
 
+/// How many messages from the server can wait for a zone or chat connection. Entering a zone full of
+/// enemies, or a kill with its EXP, loot and quest updates, sends a lot at once.
+const CLIENT_QUEUE_SIZE: usize = 4096;
+
 /// Spawn a new client actor.
 fn spawn_client(connection: ZoneConnection) {
-    let (send, recv) = channel(64);
+    let (send, recv) = channel(CLIENT_QUEUE_SIZE);
 
     let id = &connection.id.clone();
     let actor_id = &connection.player_data.character.actor_id.clone();
@@ -4653,6 +4657,7 @@ async fn main() {
         database.do_cleanup_tasks();
     }
 
+    kawari_world::loot::preload_loot_tables();
     let (handle, _) = spawn_main_loop(game_data.clone(), database.clone());
 
     // This is a static healthcheck meant for the Kawari Toolbox plugin.

@@ -7,7 +7,7 @@ use std::{
 };
 
 use icarus::Quest::QuestSheet;
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Sender, error::TrySendError};
 
 use crate::{
     InstanceQuery, StatusEffects,
@@ -263,17 +263,25 @@ pub struct ClientHandle {
 }
 
 impl ClientHandle {
-    /// Send a message to this client actor. Will emit an error if sending does
-    /// not succeed immediately, as this means that forwarding messages to the
-    /// tcp connection cannot keep up.
+    /// Send a message to this client actor. Only fails if the client is gone.
+    ///
+    /// If the client can't keep up for a moment (its queue is full), the message is dropped and logged,
+    /// but the client is kept. Treating that as a disconnect used to silently remove the player from the
+    /// world: they could still move, but no enemies, actions or anything else reached them anymore.
     pub fn send(&mut self, msg: FromServer) -> Result<(), std::io::Error> {
-        if self.channel.try_send(msg).is_err() {
-            Err(std::io::Error::new(
+        match self.channel.try_send(msg) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => {
+                tracing::error!(
+                    "Client {:?} can't keep up, a message to it was dropped!",
+                    self.id
+                );
+                Ok(())
+            }
+            Err(TrySendError::Closed(_)) => Err(std::io::Error::new(
                 std::io::ErrorKind::BrokenPipe,
-                "Can't keep up or dead",
-            ))
-        } else {
-            Ok(())
+                "Client is gone",
+            )),
         }
     }
 
