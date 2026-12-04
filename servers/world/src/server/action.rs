@@ -620,19 +620,28 @@ pub fn execute_action(
                 _ => None,
             };
 
+            // Like retail, the enemy is "defeated" (message, EXP, quest progress) 2 seconds after it dies
+            if let Some((base_id, name_id)) = killed_enemy {
+                let level = instance
+                    .find_actor(request.target.object_id)
+                    .map(|actor| actor.get_common_spawn().level)
+                    .unwrap_or(1);
+                instance.insert_task(
+                    ClientId::default(),
+                    from_actor_id,
+                    ENEMY_DEFEATED_DELAY,
+                    QueuedTaskData::EnemyDefeated {
+                        enemy_actor_id: request.target.object_id,
+                        killer_actor_id: from_actor_id,
+                        base_id,
+                        name_id,
+                        level,
+                    },
+                );
+            }
+
             super::watchdog::stage("execute_action: update_actor_hp_mp");
             update_actor_hp_mp(network.clone(), instance, request.target.object_id);
-        }
-
-        // Inform the attacker after letting go of the world data lock.
-        super::watchdog::stage("execute_action: sending kill notice");
-        if let Some((base_id, name_id)) = killed_enemy {
-            let mut network = network.lock();
-            network.send_to_by_actor_id(
-                from_actor_id,
-                FromServer::EnemyKilled(base_id, name_id),
-                DestinationNetwork::ZoneClients,
-            );
         }
 
         // TODO: send Cooldown ActorControlSelf
@@ -1129,3 +1138,6 @@ pub fn execute_ornament_action(
 
     None
 }
+
+/// How long after dying an enemy is defeated (the message, EXP and quest progress), from a retail capture.
+const ENEMY_DEFEATED_DELAY: std::time::Duration = std::time::Duration::from_secs(2);

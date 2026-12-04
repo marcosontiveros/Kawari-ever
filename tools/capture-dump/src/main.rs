@@ -173,6 +173,8 @@ fn main() {
             update_hp: opcode_of("UpdateHpMpTp"),
             actor_cast: opcode_of("ActorCast"),
             class_info: opcode_of("UpdateClassInfo"),
+            actor_control: opcode_of("ActorControl"),
+            actor_control_self: opcode_of("ActorControlSelf"),
         };
         for packet in &packets {
             let seconds_of_day = seconds_of_day(packet.timestamp_ms, options.utc_offset_hours);
@@ -445,6 +447,8 @@ struct CombatOpcodes {
     update_hp: Option<u16>,
     actor_cast: Option<u16>,
     class_info: Option<u16>,
+    actor_control: Option<u16>,
+    actor_control_self: Option<u16>,
 }
 
 fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
@@ -559,6 +563,42 @@ fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<St
             data.first()?,
             read_u16(data, 2)?
         ));
+    }
+    // "You defeat the ..." (category 6), sent by the enemy with the killer's id
+    if opcode == opcodes.actor_control && read_u32(data, 0)? == 6 {
+        return Some(format!(
+            "DEFEAT {:08X} by {:08X}",
+            packet.source_actor,
+            read_u32(data, 4)?
+        ));
+    }
+    if opcode == opcodes.actor_control_self {
+        let line = match read_u32(data, 0)? {
+            // Floating EXP message: classjob, amount, bonus percent, the enemy it came from
+            7 => format!(
+                "EXP    classjob {} amount {} bonus {} from {:08X}",
+                read_u32(data, 4)?,
+                read_u32(data, 8)?,
+                read_u32(data, 12)?,
+                read_u32(data, 16)?
+            ),
+            // Total EXP of the classjob afterwards
+            43 => format!(
+                "EXPSET classjob {} total {}",
+                read_u32(data, 4)?,
+                read_u32(data, 8)?
+            ),
+            // Possibly the EXP chain message
+            12 => format!(
+                "CHAIN? params {} {} {} {}",
+                read_u32(data, 4)?,
+                read_u32(data, 8)?,
+                read_u32(data, 12)?,
+                read_u32(data, 16)?
+            ),
+            _ => return None,
+        };
+        return Some(line);
     }
     None
 }
@@ -1176,6 +1216,8 @@ mod tests {
             update_hp: Some(525),
             actor_cast: Some(804),
             class_info: Some(488),
+            actor_control: Some(373),
+            actor_control_self: Some(846),
         };
         // A Little Ladybug's skill from a retail capture: 4 damage plus a combo effect
         let mut data = vec![0u8; 124];

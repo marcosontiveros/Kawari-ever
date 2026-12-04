@@ -4477,7 +4477,9 @@ async fn process_server_msg(
             FromServer::FATEComplete => {
                 connection.record_fate_completion();
             }
-            FromServer::EnemyKilled(base_id, name_id) => {
+            FromServer::EnemyKilled(base_id, name_id, enemy_actor_id, level) => {
+                // Like retail: EXP first, then the quest progress
+                connection.gain_enemy_exp(enemy_actor_id, level).await;
                 connection
                     .on_enemy_killed(base_id, name_id, lua_player, events)
                     .await;

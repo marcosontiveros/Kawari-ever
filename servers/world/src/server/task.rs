@@ -33,6 +33,14 @@ pub enum QueuedTaskData {
     CastEventAction { target: ObjectId },
     /// Make a fish bite.
     FishBite,
+    /// Retail defeats an enemy (message, EXP, quest updates) 2 seconds after it dies.
+    EnemyDefeated {
+        enemy_actor_id: ObjectId,
+        killer_actor_id: ObjectId,
+        base_id: u32,
+        name_id: u32,
+        level: u8,
+    },
     /// A player's EventAction (interaction bar) in a quest finished.
     PlayerEventActionFinished,
     /// Seal a boss wall.
@@ -61,6 +69,7 @@ impl QueuedTaskData {
             Self::DeadDespawn { .. } => "task DeadDespawn",
             Self::CastEventAction { .. } => "task CastEventAction",
             Self::FishBite { .. } => "task FishBite",
+            Self::EnemyDefeated { .. } => "task EnemyDefeated",
             Self::PlayerEventActionFinished => "task PlayerEventActionFinished",
             Self::SealBossWall { .. } => "task SealBossWall",
             Self::PacketSegment { .. } => "task PacketSegment",

@@ -808,14 +808,38 @@ impl ZoneConnection {
         self.send_ipc_from(actor_id, ipc).await;
     }
 
-    /// Adds EXP to the current classjob, handles level-up and so on.
+    /// Gives the EXP for defeating an enemy of `enemy_level`.
+    pub async fn gain_enemy_exp(&mut self, enemy_actor_id: ObjectId, enemy_level: u8) {
+        let exp = {
+            let mut game_data = self.game_data.lock();
+            let player_level = self.current_level(&game_data);
+            enemy_exp(&mut game_data, enemy_level as u32, player_level as u32)
+        };
+        if exp > 0 {
+            // The rested EXP bonus only applies to EXP from enemies (and gathering/crafting), not quests
+            self.add_exp_from(exp, enemy_actor_id, true).await;
+        }
+    }
+
+    /// Adds EXP to the current classjob, handles level-up and so on. No rested bonus, like quest rewards.
     pub async fn add_exp(&mut self, exp: i32) {
-        let (bonus_percent, exp) = self.use_exp_bonus(exp);
+        self.add_exp_from(exp, ObjectId::default(), false).await;
+    }
+
+    /// Like `add_exp`, telling the client which actor (an enemy) it came from,
+    /// and whether the rested EXP bonus applies.
+    pub async fn add_exp_from(&mut self, exp: i32, source_actor_id: ObjectId, use_rested: bool) {
+        let (bonus_percent, exp) = if use_rested {
+            self.use_exp_bonus(exp)
+        } else {
+            (0, exp)
+        };
 
         self.actor_control_self(ActorControlCategory::EXPFloatingMessage {
             classjob_id: self.player_data.classjob.current_class as u32,
             amount: exp as u32,
             bonus_percent: bonus_percent as u32,
+            source_actor_id: source_actor_id.0,
         })
         .await;
 
@@ -860,6 +884,18 @@ impl ZoneConnection {
             })
             .await;
         }
+
+        // Like retail, the classjob's new EXP total
+        let total_exp = {
+            let game_data = self.game_data.lock();
+            self.current_exp(&game_data)
+        };
+        self.actor_control_self(ActorControlCategory::SetEXP {
+            classjob_id: self.player_data.classjob.current_class as u32,
+            amount: total_exp as u32,
+            rested_exp: 0,
+        })
+        .await;
 
         self.send_stats().await;
         self.update_class_info().await;
@@ -1087,4 +1123,30 @@ mod damage_tests {
             .count();
         assert!((40..=170).contains(&criticals), "{criticals}");
     }
+}
+
+/// EXP for defeating an enemy of `enemy_level` at `player_level`.
+///
+/// TODO: this is an estimate. The only retail data so far is a level 3 player getting 50 EXP from
+/// low level Limsa enemies (Wharf Rat, Little Ladybug), so it scales that point with the EXP needed
+/// for the enemy's level. Level differences aren't handled yet, besides enemies far below giving nothing.
+pub fn enemy_exp(game_data: &mut GameData, enemy_level: u32, player_level: u32) -> i32 {
+    const RETAIL_LEVEL: u32 = 3;
+    // The EXP table ends at the level cap
+    const MAX_ENEMY_EXP_LEVEL: u32 = 100;
+    const RETAIL_EXP: i64 = 50;
+    // Like retail, enemies way below your level ("incredibly easy") don't give EXP
+    const NO_EXP_LEVEL_DIFFERENCE: u32 = 10;
+
+    let enemy_level = enemy_level.clamp(1, MAX_ENEMY_EXP_LEVEL);
+    if enemy_level + NO_EXP_LEVEL_DIFFERENCE <= player_level {
+        return 0;
+    }
+
+    let reference = game_data.get_max_exp(RETAIL_LEVEL) as i64;
+    let needed = game_data.get_max_exp(enemy_level) as i64;
+    if reference <= 0 {
+        return 0;
+    }
+    (needed * RETAIL_EXP / reference) as i32
 }

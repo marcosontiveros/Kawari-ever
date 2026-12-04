@@ -55,8 +55,8 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 
 ## `avance/v0.4.0`
 
-- [ ] **Experiencia al matar.** Basada en `ExpToNext` del nivel del monstruo (la columna `BaseExp` que usa Sapphire ya no existe en 7.x), ajustada por diferencia de nivel, con bonificación por cadena. Valores configurables en `config.yaml`: `exp_kills_per_level` (15), `chain_window_seconds` (30), `chain_bonus_per_step` (10 %), `chain_max_bonus` (100 %).
-- [ ] **Loot.** Copiar las 310 tablas de `data/lootTables/bnpc` de Sapphire, enlazarlas por el nombre en inglés del monstruo (Wharf Rat → `bnpc_wharfRat`) y añadir los objetos al inventario al morir. Los objetos de misión los da cada script de misión, no estas tablas.
+- [ ] **Experiencia al matar.** Hecho el flujo del retail (kill1/kill2.txt): 2 s después de morir, `Defeated` (cat. 6) desde el enemigo, mensaje de EXP (cat. 7, con el id del enemigo), total de EXP (cat. 43), y luego el progreso de misión. El bonus de descanso ya no se aplica a las misiones, solo a los enemigos. Falta la cantidad: ahora es una estimación (50 EXP a nivel 3 escalado con `ExpToNext` del nivel del enemigo). Hacen falta kills a varios niveles con `capture-dump combat` (líneas `SPAWN`, `EXP`, `EXPSET`, `CHAIN?`) para la fórmula, la diferencia de nivel y la cadena (un kill del retail dio `bonus 2`).
+- [ ] **Loot.** Ninguno de los kills capturados soltó botín (los 9 objetos de kill1 son el equipo inicial registrándose, `UpdateInventorySlot` al contenedor 1000 + cat. 517). Falta una captura con botín real. Plan: copiar las 310 tablas de `data/lootTables/bnpc` de Sapphire, enlazarlas por el nombre en inglés del monstruo (Wharf Rat → `bnpc_wharfRat`) y añadir los objetos al inventario al morir. Los objetos de misión los da cada script de misión, no estas tablas.
 - [ ] **Pregenerar navmesh.** Modo de `kawari-navimesh` que recorra las zonas del cliente (por defecto campo y ciudades, opción para todas), se salte las que ya existan y las guarde en `navimesh_path`.
 
 ## Otros

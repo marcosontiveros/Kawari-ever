@@ -135,6 +135,8 @@ pub enum ActorControlCategory {
         amount: u32,
         /// Percentage of bonus EXP to display. Note that this *doesn't* apply it client-side, this is simply an indicator.
         bonus_percent: u32,
+        /// The enemy that gave this EXP (0 for quest rewards and such). From a retail capture.
+        source_actor_id: u32,
     },
 
     /// Only updates the UI, it's wiped on the next ClassInfo update.

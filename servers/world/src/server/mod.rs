@@ -2570,6 +2570,32 @@ fn run_server_tick(
                         director.event_action_cast(task.from_actor_id, *target);
                     }
                 }
+                QueuedTaskData::EnemyDefeated {
+                    enemy_actor_id,
+                    killer_actor_id,
+                    base_id,
+                    name_id,
+                    level,
+                } => {
+                    let mut network = network.lock();
+                    let data = data.lock();
+                    if let Some(instance) = data.instances.get(*instance_index) {
+                        // "You defeat the ..."
+                        network.send_ac_in_range_instance(
+                            instance,
+                            *enemy_actor_id,
+                            ActorControlCategory::Defeated {
+                                id1: *killer_actor_id,
+                                id2: *killer_actor_id,
+                            },
+                        );
+                    }
+                    network.send_to_by_actor_id(
+                        *killer_actor_id,
+                        FromServer::EnemyKilled(*base_id, *name_id, *enemy_actor_id, *level),
+                        DestinationNetwork::ZoneClients,
+                    );
+                }
                 QueuedTaskData::PlayerEventActionFinished => {
                     let mut network = network.lock();
                     network.send_to(
