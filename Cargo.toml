@@ -28,6 +28,11 @@ disallowed_types = "deny" # See clippy.toml
 large_enum_variant = "allow" # This is just how we use enums
 too_many_arguments = "allow" # Not productive to fix at the moment
 
+# Optimize dependencies (navmesh, Lua, game data reading...) even in debug builds, otherwise the server
+# can't keep up with a zone full of enemies. Our own crates stay easy to debug.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 lto = true
 strip = true
