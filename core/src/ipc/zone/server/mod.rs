@@ -630,6 +630,22 @@ pub enum ServerZoneIpcData {
         #[brw(pad_after = 16)]
         quantity: u32,
     },
+    HuntingLogCategory {
+        /// Always 0 in retail captures.
+        context_id: u32,
+        /// The current rank, counting from 0.
+        rank: u8,
+        /// The hunting log, counting from 0 (2 for Marauder, whose entries are 30001...).
+        category_index: u8,
+        /// Kills of each target: entry * 4 + target, for the 10 entries of the rank.
+        #[brw(pad_after = 2)]
+        kill_counts: [u8; 40],
+        /// TODO: not understood yet. Retail sent 0x220 after completing the second entry of rank 1.
+        complete_flags: u64,
+        /// 0xFFFFFFFF in retail captures.
+        #[brw(pad_after = 4)]
+        is_new_flags: u32,
+    },
     FinishQuest {
         /// Row ID - 65535
         quest_id: u16,

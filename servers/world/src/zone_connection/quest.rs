@@ -4,7 +4,7 @@ use crate::{
     Event, ItemInfoQuery, ZoneConnection,
     common::adjust_quest_id,
     event::{EventHandler, dispatch_event},
-    hunting_log::{HuntingLogData, HuntingLogUpdate, record_kill},
+    hunting_log::{HuntingLogData, HuntingLogUpdate, rank_kill_counts, record_kill},
     inventory::{CrystalKind, Item, Storage},
     lua::LuaPlayer,
     zone_connection::PersistentQuest,
@@ -547,6 +547,7 @@ impl ZoneConnection {
 
         let mut data = HuntingLogData::from_json(&self.player_data.hunting_log.data);
         let progress = data.logs.entry(category).or_default();
+        let rank_before = progress.rank;
         let updates = {
             let game_data = self.game_data.lock();
             record_kill(progress, category, name_id, |id| {
@@ -556,6 +557,10 @@ impl ZoneConnection {
         if updates.is_empty() {
             return;
         }
+        // The counts of the rank the kill counted for, even if it just finished it
+        let mut counts_progress = progress.clone();
+        counts_progress.rank = rank_before;
+        let kill_counts = rank_kill_counts(&counts_progress, category);
         self.player_data.hunting_log.data = data.to_json();
 
         for update in updates {
@@ -597,6 +602,18 @@ impl ZoneConnection {
                 }
             }
         }
+
+        // Then all the counts of the rank, like retail
+        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::HuntingLogCategory {
+            context_id: 0,
+            rank: rank_before,
+            category_index: (category - 1) as u8,
+            kill_counts,
+            // TODO: retail sends something here that isn't understood yet
+            complete_flags: 0,
+            is_new_flags: u32::MAX,
+        });
+        self.send_ipc_self(ipc).await;
     }
 
     pub async fn incomplete_quest(&mut self, id: u32) {

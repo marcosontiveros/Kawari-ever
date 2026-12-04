@@ -8,6 +8,8 @@
 //!   enemy is defeated and before its EXP.
 //! - When the entry is complete, ActorControlSelf 543 (entry, kills needed, 0, 0), then the entry's
 //!   EXP reward (MonsterNote's Reward), as EXP from no actor.
+//! - Then `HuntingLogCategory` (opcode 898) with the kill counts of the whole rank. Completed entries
+//!   keep their counts.
 
 use std::collections::BTreeMap;
 
@@ -32,7 +34,7 @@ pub struct HuntingLogProgress {
     /// The current rank, counting from 0.
     #[serde(default)]
     pub rank: u8,
-    /// Kills of each target of the entries in progress, by entry id.
+    /// Kills of each target, by entry id. Completed entries keep theirs, like retail.
     #[serde(default)]
     pub kills: BTreeMap<u32, [u8; 4]>,
     /// Completed entries.
@@ -85,6 +87,18 @@ pub fn first_entry(category: u32, rank: u8) -> u32 {
     category * 10000 + rank as u32 * ENTRIES_PER_RANK + 1
 }
 
+/// The kill counts of the current rank, for `HuntingLogCategory`: entry * 4 + target.
+pub fn rank_kill_counts(progress: &HuntingLogProgress, category: u32) -> [u8; 40] {
+    let mut counts = [0u8; 40];
+    let first = first_entry(category, progress.rank);
+    for (index, chunk) in counts.chunks_mut(4).enumerate() {
+        if let Some(kills) = progress.kills.get(&(first + index as u32)) {
+            chunk.copy_from_slice(kills);
+        }
+    }
+    counts
+}
+
 /// Counts a kill of an enemy named `name_id`, and returns what the client needs to know.
 /// `get_entry` reads a MonsterNote row.
 pub fn record_kill(
@@ -133,7 +147,6 @@ pub fn record_kill(
             .zip(kills.iter())
             .all(|((_, needed), kills)| kills >= needed);
         if done {
-            progress.kills.remove(id);
             progress.completed.push(*id);
             updates.push(HuntingLogUpdate::EntryComplete {
                 entry: *id,
@@ -221,6 +234,11 @@ mod tests {
         );
         // Done, more rats don't count
         assert!(kill(&mut progress).is_empty());
+
+        // Like retail's HuntingLogCategory: the second entry's counter is at 4, and stays at 3
+        let counts = rank_kill_counts(&progress, 3);
+        assert_eq!(counts[4], 3);
+        assert_eq!(counts.iter().map(|x| *x as u32).sum::<u32>(), 3);
 
         // And it survives being saved
         let mut data = HuntingLogData::default();

@@ -150,6 +150,7 @@ fn main() {
         actor_control: opcode_of("ActorControl"),
         actor_control_self: opcode_of("ActorControlSelf"),
         loot_message: opcode_of("LootMessage"),
+        hunting_log_category: opcode_of("HuntingLogCategory"),
     };
 
     if let Mode::Events | Mode::Full = options.mode {
@@ -457,7 +458,9 @@ fn print_packet(
         packet.target_actor,
     );
 
-    if show_bytes {
+    if show_bytes && looks_like_text(&packet.data) {
+        println!("    (bytes not shown: the packet has text in it, like a name)");
+    } else if show_bytes {
         for (i, chunk) in packet.data.chunks(16).enumerate() {
             let hex: Vec<String> = chunk.iter().map(|x| format!("{x:02X}")).collect();
             println!("    {:04X}: {}", i * 16, hex.join(" "));
@@ -475,6 +478,7 @@ struct CombatOpcodes {
     actor_control: Option<u16>,
     actor_control_self: Option<u16>,
     loot_message: Option<u16>,
+    hunting_log_category: Option<u16>,
 }
 
 fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
@@ -606,6 +610,22 @@ fn describe_combat_packet(packet: &Packet, opcodes: &CombatOpcodes) -> Option<St
             read_u32(data, 8)?,
             read_u32(data, 12)?,
             read_u32(data, 0)?
+        ));
+    }
+    // Hunting log counts: rank, hunting log, kills per entry (4 targets each), flags
+    if opcode == opcodes.hunting_log_category {
+        let counts = data.get(6..46)?;
+        let entries: Vec<String> = counts
+            .chunks(4)
+            .map(|c| format!("{}/{}/{}/{}", c[0], c[1], c[2], c[3]))
+            .collect();
+        return Some(format!(
+            "HLOG   rank {} log {} kills [{}] flags {:016X} new {:08X}",
+            data.get(4)?,
+            data.get(5)?,
+            entries.join(" "),
+            u64::from_le_bytes(data.get(48..56)?.try_into().ok()?),
+            read_u32(data, 56)?
         ));
     }
     if opcode == opcodes.actor_control_self {
@@ -860,6 +880,10 @@ fn describe_raw_packet(packet: &Packet, name: Option<&str>, max_size: usize) -> 
             return None;
         }
     }
+    // Names (characters, worlds...) can be in packets Kawari doesn't know yet
+    if looks_like_text(&packet.data) {
+        return None;
+    }
     let hex: Vec<String> = packet.data.iter().map(|x| format!("{x:02X}")).collect();
     Some(format!(
         "S {:<14} opcode {} actor {:08X} data {}",
@@ -868,6 +892,12 @@ fn describe_raw_packet(packet: &Packet, name: Option<&str>, max_size: usize) -> 
         packet.source_actor,
         hex.join(" ")
     ))
+}
+
+/// Whether the packet has a run of 4 or more letters, which is most likely text like a name.
+fn looks_like_text(data: &[u8]) -> bool {
+    data.split(|byte| !byte.is_ascii_alphabetic())
+        .any(|run| run.len() >= 4)
 }
 
 /// What the capture shows for one opcode in one direction.
@@ -1140,6 +1170,12 @@ fn read_varint(data: &mut &[u8]) -> Option<u64> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn text_is_detected() {
+        assert!(looks_like_text(b"\xFF\xFFSomeName\0\0"));
+        assert!(!looks_like_text(&[0x00, 0x02, 0x41, 0x42, 0x00, 0x43]));
+    }
+
     fn varint(mut value: u64) -> Vec<u8> {
         let mut out = Vec::new();
         loop {
@@ -1288,6 +1324,7 @@ mod tests {
             actor_control: Some(373),
             actor_control_self: Some(846),
             loot_message: Some(773),
+            hunting_log_category: Some(898),
         };
         // A Little Ladybug's skill from a retail capture: 4 damage plus a combo effect
         let mut data = vec![0u8; 124];
