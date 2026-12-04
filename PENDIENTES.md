@@ -59,7 +59,7 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
   - Enemigos de nivel 16 o más (se escala desde el 15 con `ExpToNext`, sin confirmar).
   - Qué pasa después de la cadena 4, y los +1 %/+2 % de algunos kills con cadena 0.
 - [ ] **Hunting log** (validar en el juego). Progreso en la tabla nueva `hunting_log` (migración `hunting_log`, que también se aplica a bases de datos existentes). Por kill: ACS 542 (entrada, objetivo, kills); al completarla, ACS 543 (entrada, kills necesarios) y la EXP de `MonsterNote.Reward`. Entradas = (MonsterNote de ClassJob + 1) × 10000 + rango × 10 + 1..10 (30001-30010 para el rango 1 de Marauder). Falta:
-  - Después de cada kill se manda `HuntingLogCategory` (opcode 898, 64 bytes, como `MonsterNoteCategory` de Sapphire) con los contadores del rango. Falta entender sus flags (retail mandó `0x220` al completar 30002) y el paquete de 808 bytes (opcode 542) que llega en cada cambio de zona, que podría ser el estado completo del hunting log (en hunting.txt venía vacío).
+  - `HuntingLogCategory` (opcode 898) como retail: uno por hunting log (0 a 11) al conectar, y otro tras cada kill que cuenta, con contadores y flags (5 bits por entrada: objetivos completos y entrada completa). El paquete de 808 bytes (opcode 542) no es del hunting log: siempre llega vacío.
   - Qué manda el retail al completar un rango.
   - Los hunting logs de Grand Company.
 - [ ] **Misiones de full.txt** (validar en el juego): quest de Marauder 313 (rocas con Heavy Swing → evento `ActionResult`, tipo 18), On to Summerford (462), Fool Me Once (663) y la aceptación de Dressed to Call (463). Falta:

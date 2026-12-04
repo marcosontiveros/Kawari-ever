@@ -4,7 +4,9 @@ use crate::{
     Event, ItemInfoQuery, ZoneConnection,
     common::adjust_quest_id,
     event::{EventHandler, dispatch_event},
-    hunting_log::{HuntingLogData, HuntingLogUpdate, rank_kill_counts, record_kill},
+    hunting_log::{
+        HuntingLogData, HuntingLogUpdate, rank_complete_flags, rank_kill_counts, record_kill,
+    },
     inventory::{CrystalKind, Item, Storage},
     lua::LuaPlayer,
     zone_connection::PersistentQuest,
@@ -561,6 +563,12 @@ impl ZoneConnection {
         let mut counts_progress = progress.clone();
         counts_progress.rank = rank_before;
         let kill_counts = rank_kill_counts(&counts_progress, category);
+        let complete_flags = {
+            let game_data = self.game_data.lock();
+            rank_complete_flags(&counts_progress, category, |id| {
+                game_data.get_hunting_log_entry(id)
+            })
+        };
         self.player_data.hunting_log.data = data.to_json();
 
         for update in updates {
@@ -609,11 +617,62 @@ impl ZoneConnection {
             rank: rank_before,
             category_index: (category - 1) as u8,
             kill_counts,
-            // TODO: retail sends something here that isn't understood yet
-            complete_flags: 0,
+            complete_flags,
             is_new_flags: u32::MAX,
         });
         self.send_ipc_self(ipc).await;
+    }
+
+    /// Sends every hunting log at login, like retail: one `HuntingLogCategory` for each (0 to 11),
+    /// with context 0xFFFFFFFF.
+    pub async fn send_hunting_log_information(&mut self) {
+        const HUNTING_LOGS: u8 = 12;
+        let data = HuntingLogData::from_json(&self.player_data.hunting_log.data);
+        for category_index in 0..HUNTING_LOGS {
+            let category = category_index as u32 + 1;
+            let ipc = match data.logs.get(&category) {
+                Some(progress) => {
+                    let complete_flags = {
+                        let game_data = self.game_data.lock();
+                        rank_complete_flags(progress, category, |id| {
+                            game_data.get_hunting_log_entry(id)
+                        })
+                    };
+                    ServerZoneIpcData::HuntingLogCategory {
+                        context_id: u32::MAX,
+                        rank: progress.rank,
+                        category_index,
+                        kill_counts: rank_kill_counts(progress, category),
+                        complete_flags,
+                        is_new_flags: u32::MAX,
+                    }
+                }
+                // TODO: the last one isn't a class's. Retail sends this for a character that never used it.
+                None if category_index == HUNTING_LOGS - 1 => {
+                    let mut kill_counts = [0u8; 40];
+                    for chunk in kill_counts.chunks_mut(4) {
+                        chunk.copy_from_slice(&[0, 0, 255, 255]);
+                    }
+                    ServerZoneIpcData::HuntingLogCategory {
+                        context_id: u32::MAX,
+                        rank: 0,
+                        category_index,
+                        kill_counts,
+                        complete_flags: 0x0001_8C63_18C6_318C,
+                        is_new_flags: 0xFF,
+                    }
+                }
+                None => ServerZoneIpcData::HuntingLogCategory {
+                    context_id: u32::MAX,
+                    rank: 0,
+                    category_index,
+                    kill_counts: [0; 40],
+                    complete_flags: 0,
+                    is_new_flags: u32::MAX,
+                },
+            };
+            self.send_ipc_self(ServerZoneIpcSegment::new(ipc)).await;
+        }
     }
 
     pub async fn incomplete_quest(&mut self, id: u32) {

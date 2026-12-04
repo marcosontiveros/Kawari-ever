@@ -9,7 +9,10 @@
 //! - When the entry is complete, ActorControlSelf 543 (entry, kills needed, 0, 0), then the entry's
 //!   EXP reward (MonsterNote's Reward), as EXP from no actor.
 //! - Then `HuntingLogCategory` (opcode 898) with the kill counts of the whole rank. Completed entries
-//!   keep their counts.
+//!   keep their counts. Its flags have 5 bits per entry: bit 5 * entry + target for each target that
+//!   is done, and bit 5 * entry + 4 once the entry is (0x220 after the second entry, 0x231 after the
+//!   first one too).
+//! - At login retail sends one `HuntingLogCategory` per hunting log (0 to 11), with context 0xFFFFFFFF.
 
 use std::collections::BTreeMap;
 
@@ -97,6 +100,32 @@ pub fn rank_kill_counts(progress: &HuntingLogProgress, category: u32) -> [u8; 40
         }
     }
     counts
+}
+
+/// The flags of the current rank, for `HuntingLogCategory`.
+pub fn rank_complete_flags(
+    progress: &HuntingLogProgress,
+    category: u32,
+    get_entry: impl Fn(u32) -> Option<HuntingLogEntry>,
+) -> u64 {
+    let mut flags = 0u64;
+    let first = first_entry(category, progress.rank);
+    for index in 0..ENTRIES_PER_RANK {
+        let id = first + index;
+        let Some(entry) = get_entry(id) else {
+            continue;
+        };
+        let kills = progress.kills.get(&id).copied().unwrap_or_default();
+        for (target, (_, needed)) in entry.targets.iter().enumerate() {
+            if *needed > 0 && kills[target] >= *needed {
+                flags |= 1 << (5 * index + target as u32);
+            }
+        }
+        if progress.completed.contains(&id) {
+            flags |= 1 << (5 * index + 4);
+        }
+    }
+    flags
 }
 
 /// Counts a kill of an enemy named `name_id`, and returns what the client needs to know.
@@ -239,11 +268,32 @@ mod tests {
         let counts = rank_kill_counts(&progress, 3);
         assert_eq!(counts[4], 3);
         assert_eq!(counts.iter().map(|x| *x as u32).sum::<u32>(), 3);
+        assert_eq!(rank_complete_flags(&progress, 3, marauder_rank_1), 0x220);
+
+        // Then the ladybugs, like retail
+        for _ in 0..3 {
+            record_kill(&mut progress, 3, LITTLE_LADYBUG, marauder_rank_1);
+        }
+        assert_eq!(rank_complete_flags(&progress, 3, marauder_rank_1), 0x231);
 
         // And it survives being saved
         let mut data = HuntingLogData::default();
         data.logs.insert(3, progress.clone());
         assert_eq!(HuntingLogData::from_json(&data.to_json()), data);
+    }
+
+    #[test]
+    fn flags_like_retail() {
+        // Entries 1 to 6 and 10 of the Marauder's first rank complete
+        let mut progress = HuntingLogProgress::default();
+        for id in [30001, 30002, 30003, 30004, 30005, 30006, 30010] {
+            progress.kills.insert(id, [3, 0, 0, 0]);
+            progress.completed.push(id);
+        }
+        assert_eq!(
+            rank_complete_flags(&progress, 3, marauder_rank_1),
+            0x0002_2000_2318_C631
+        );
     }
 
     #[test]

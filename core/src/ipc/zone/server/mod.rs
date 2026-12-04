@@ -631,7 +631,7 @@ pub enum ServerZoneIpcData {
         quantity: u32,
     },
     HuntingLogCategory {
-        /// Always 0 in retail captures.
+        /// 0 after a kill, 0xFFFFFFFF for the ones sent at login.
         context_id: u32,
         /// The current rank, counting from 0.
         rank: u8,
@@ -640,9 +640,10 @@ pub enum ServerZoneIpcData {
         /// Kills of each target: entry * 4 + target, for the 10 entries of the rank.
         #[brw(pad_after = 2)]
         kill_counts: [u8; 40],
-        /// TODO: not understood yet. Retail sent 0x220 after completing the second entry of rank 1.
+        /// 5 bits per entry: bit 5 * entry + target for each target that is done, and
+        /// bit 5 * entry + 4 once the entry is.
         complete_flags: u64,
-        /// 0xFFFFFFFF in retail captures.
+        /// 0xFFFFFFFF in retail captures (0xFF for the last hunting log at login).
         #[brw(pad_after = 4)]
         is_new_flags: u32,
     },
