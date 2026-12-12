@@ -33,7 +33,15 @@ function onReturn(scene, results, player)
     if scene == SCENE_SHOW_MENU then
         if destination ~= AETHERNET_MENU_CANCEL then
             player:finish_event() -- Need to finish the event here, because warping does not return to this callback (the game will crash or softlock otherwise)
-            player:warp_aetheryte(destination)
+
+            local builder = WarpBuilder()
+            builder:with_vfx(112)
+            builder:with_type(WARP_TYPE_TOWN_TRANSLATE)
+            builder:with_visibility(PLAYER_VISIBILITY_FADE_OUT)
+            builder:with_flags(PREPARE_ZONING_FLAG_UNK2)
+            builder:to_aetheryte(destination)
+
+            player:warp(builder)
             return
         end
     --elseif scene == HAVE_AETHERNET_ACCESS then

@@ -135,11 +135,11 @@ mod tests {
     #[test]
     fn test_item_level() {
         let _ = tracing_subscriber::fmt::try_init();
-        let Some(mut game_data) = test_game_data() else {
+        let Some(game_data) = test_game_data() else {
             return;
         };
         let equipped = EquippedStorage::default();
-        assert_eq!(equipped.calculate_item_level(&mut game_data), 0);
+        assert_eq!(equipped.calculate_item_level(game_data), 0);
 
         let base_item = Item {
             quantity: 1,
@@ -159,6 +159,6 @@ mod tests {
             left_ring: base_item,
             ..Default::default()
         };
-        assert_eq!(equipped.calculate_item_level(&mut game_data), 4);
+        assert_eq!(equipped.calculate_item_level(game_data), 4);
     }
 }

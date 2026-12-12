@@ -505,6 +505,7 @@ pub struct HouseExterior {
 pub struct HouseInterior {
     pub house_id: i64,
     pub orchestrion_song: i32,
+    pub house_style: i32,
     pub details: String,
     pub inventory: String,
     pub storeroom: String,

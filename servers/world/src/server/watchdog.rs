@@ -3,7 +3,7 @@
 //! The server tick marks which step it's on. If it stops making progress for a while,
 //! a separate thread logs the last step it reached, which is where it got stuck.
 
-use std::sync::Mutex;
+use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -24,9 +24,7 @@ fn now_ms() -> u64 {
 
 /// Records that the server tick reached `stage`.
 pub fn stage(stage: &'static str) {
-    if let Ok(mut last_stage) = LAST_STAGE.lock() {
-        *last_stage = stage;
-    }
+    *LAST_STAGE.lock() = stage;
     LAST_PROGRESS_MS.store(now_ms(), Ordering::Relaxed);
 }
 
@@ -36,10 +34,10 @@ pub fn stage_message(msg: &crate::ToServer) {
     let end = name
         .find(|c: char| !c.is_alphanumeric() && c != '_')
         .unwrap_or(name.len());
-    if let Ok(mut last_message) = LAST_MESSAGE.lock() {
-        last_message.clear();
-        last_message.push_str(&name[..end]);
-    }
+    let mut last_message = LAST_MESSAGE.lock();
+    last_message.clear();
+    last_message.push_str(&name[..end]);
+    drop(last_message);
     stage("handling a message");
 }
 
@@ -64,8 +62,8 @@ pub fn spawn() {
             }
             last_reported_ms = last_progress_ms;
 
-            let stage = LAST_STAGE.lock().map(|x| *x).unwrap_or("unknown");
-            let message = LAST_MESSAGE.lock().map(|x| x.clone()).unwrap_or_default();
+            let stage = *LAST_STAGE.lock();
+            let message = LAST_MESSAGE.lock().clone();
             tracing::error!(
                 "WATCHDOG: The server tick has been stuck for {} seconds! Last step reached: {stage} (last message: {message})",
                 stalled_for.as_secs()

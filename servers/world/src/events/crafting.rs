@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use kawari::{
-    common::CharacterMode,
+    common::{CharacterMode, LogMessageType},
     ipc::zone::{ActorControlCategory, Condition, LiveEventType, SceneFlags},
 };
 
@@ -100,9 +100,13 @@ impl EventHandler for CraftingEventHandler {
 
             // The item was added to your inventory.
             connection
-                .actor_control_self(ActorControlCategory::LogMessage {
-                    log_message: 789,
-                    id: connection.recipe.unwrap().item_id as u32,
+                .actor_control_self(ActorControlCategory::LogMessagePlayer {
+                    log_message: LogMessageType::ItemAddedToInventory as u32,
+                    param1: connection.recipe.unwrap().item_id as u32,
+                    param2: 0,
+                    param3: 0,
+                    param4: 0,
+                    param5: 0,
                 })
                 .await;
 

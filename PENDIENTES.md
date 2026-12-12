@@ -13,6 +13,8 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 - [ ] Ya no aparece `desynced with the client's Oodle state` en combate (búfer de paquetes en la conexión de juego).
 - [ ] Quitar el vigilante temporal (`servers/world/src/server/watchdog.rs`) cuando se confirme lo anterior.
 
+- [ ] **Fusión con Kawari original (12 de diciembre).** Upstream corrigió los opcodes de eventos: el 453 (respuesta con hasta 4 resultados) es un EventReturn, no un EventYield. Nuestras quests (108, 111, 311, 313, 462, 463, 663) ahora atienden esas respuestas en `onReturn` y en `onYield` (`ANSWER_SCENES` + `onAnswer`). Los warps usan `WarpBuilder` (se quitaron `change_territory` y `change_territory_pop_range`). Probar de nuevo: aceptar y completar quests, la intro de Limsa (108, 109) y Making a Name (111).
+
 ## Misiones
 
 - [ ] **PRIORIDAD: cadena inicial de Limsa Lominsa hasta el aetheryte.** Implementada siguiendo la captura de retail (`kawari-capture-dump ... events`); falta validarla en el juego:

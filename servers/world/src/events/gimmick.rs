@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use kawari::{
-    common::ObjectTypeId,
+    common::{ObjectTypeId, WarpType},
     ipc::zone::{Condition, SceneFlags},
 };
 
@@ -87,7 +87,7 @@ impl EventHandler for GimmickRectEventHandler {
     ) {
         // If chosen to leave duty:
         if results.len() == 1 && results[0] == 0 {
-            player.abandon_content();
+            player.go_to_old_location(WarpType::LeaveInstanceContent);
         }
         player.finish_event(Vec::default());
     }

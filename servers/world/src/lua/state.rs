@@ -9,11 +9,15 @@ use strum::IntoEnumIterator;
 use crate::{
     GameData, WorldDatabase,
     inventory::{CrystalKind, CurrencyKind},
+    lua::WarpBuilder,
 };
 use kawari::{
-    common::{HandlerType, TerritoryIntendedUse, WORLD_NAME, internal_housing_row},
+    common::{HandlerType, TerritoryIntendedUse, WORLD_NAME, WarpType, internal_housing_row},
     config::get_config,
-    ipc::zone::{Condition, DamageType, EventType, GameMasterRank, SceneFlags, ServerNoticeFlags},
+    ipc::zone::{
+        Condition, DamageType, EventType, GameMasterRank, PlayerVisibility, PrepareZoningFlag,
+        SceneFlags, ServerNoticeFlags,
+    },
 };
 
 use super::EffectsBuilder;
@@ -41,6 +45,9 @@ impl KawariLua {
         Self::register_enum::<DamageType>(&mut lua, "DAMAGE_TYPE");
         Self::register_enum::<Condition>(&mut lua, "CONDITION");
         Self::register_enum::<TerritoryIntendedUse>(&mut lua, "TERRITORY_INTENDED_USE");
+        Self::register_enum::<WarpType>(&mut lua, "WARP_TYPE");
+        Self::register_enum::<PlayerVisibility>(&mut lua, "PLAYER_VISIBILITY");
+        Self::register_flags::<PrepareZoningFlag>(&mut lua, "PREPARE_ZONING_FLAG");
 
         // Needed by some GM commands and events
         let race_func = lua
@@ -91,6 +98,20 @@ impl KawariLua {
                 .exec()
                 .unwrap();
         }
+
+        let effectsbuilder_constructor = lua
+            .create_function(|_, ()| Ok(EffectsBuilder::default()))
+            .unwrap();
+        lua.globals()
+            .set("EffectsBuilder", effectsbuilder_constructor)
+            .unwrap();
+
+        let warpbuilder_constructor = lua
+            .create_function(|_, ()| Ok(WarpBuilder::default()))
+            .unwrap();
+        lua.globals()
+            .set("WarpBuilder", warpbuilder_constructor)
+            .unwrap();
 
         Self(lua)
     }
@@ -196,11 +217,6 @@ impl KawariLua {
         lua.globals()
             .set("getLoginMessage", get_login_message_func)?;
         lua.globals().set("runAction", run_action_func)?;
-
-        let effectsbuilder_constructor =
-            lua.create_function(|_, ()| Ok(EffectsBuilder::default()))?;
-        lua.globals()
-            .set("EffectsBuilder", effectsbuilder_constructor)?;
 
         lua.globals().set("GAME_DATA", game_data.clone())?;
         lua.globals().set("DATABASE", database.clone())?;

@@ -84,7 +84,7 @@ mod tests {
         // Ensure sensible initial state
         let mut status_effects = StatusEffects::default();
         assert_eq!(status_effects.get(0), None);
-        assert_eq!(status_effects.is_dirty(), false);
+        assert!(!status_effects.is_dirty());
 
         // Add a status effect, check that it can be grabbed again, and that the dirty flag is set:
         status_effects.add(0, 0, 0.0);
@@ -97,15 +97,15 @@ mod tests {
                 source_actor_id: Default::default()
             })
         );
-        assert_eq!(status_effects.is_dirty(), true);
+        assert!(status_effects.is_dirty());
 
         // Try resetting the dirty flag:
         status_effects.reset_dirty();
-        assert_eq!(status_effects.is_dirty(), false);
+        assert!(!status_effects.is_dirty());
 
         // Removing a status should mark it as dirty, and it should really be gone:
         status_effects.remove(0);
         assert_eq!(status_effects.get(0), None);
-        assert_eq!(status_effects.is_dirty(), true);
+        assert!(status_effects.is_dirty());
     }
 }

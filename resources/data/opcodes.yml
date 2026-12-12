@@ -459,7 +459,7 @@ ServerZoneIpcType:
   comment: Initialize the packet obfuscation system.
   opcode: 441
   size: 16
-- name: BeginStrategyBoardSession
+- name: ContentRouletteBonuses
   comment: A client starts a strategy board sharing session with their party.
   opcode: 650
   size: 16
@@ -724,7 +724,7 @@ ServerZoneIpcType:
   opcode: 322
   size: 8
 - name: HousingEstateGreeting
-  comment: Contains the greeting text for a specific housing plot. This packet is sent when hovering the greeting text bubble in the house list.
+  comment: Contains the greeting text for a specific housing plot. This packet is sent either when hovering the greeting text bubble in the house list or when the 'Edit Greeting' menu is opened.
   opcode: 848
   size: 208
 - name: NpcYell
@@ -831,6 +831,46 @@ ServerZoneIpcType:
   comment: Sent to the client to inform them of an update to one of their owned/shared estates.
   opcode: 536
   size: 24
+- name: BoughtMarketBoardItem
+  comment: Sent after buying an item from the market board.
+  opcode: 363
+  size: 16
+- name: UnkTripleTriad
+  comment: Seen during the Triple Triad match.
+  opcode: 319
+  size: 40
+- name: UpdateHouse
+  comment: Sent to clients in a housing ward when a house has been updated. Used when relocating a plot.
+  opcode: 624
+  size: 48
+- name: HousingEstateName
+  comment: Sent to the client when the 'Rename Estate' menu is opened.
+  opcode: 131
+  size: 32
+- name: HousingEstateGuestAccessSettings
+  comment: Sent to the client when the 'Guest Access Settings' menu is opened.
+  opcode: 140
+  size: 16
+- name: HousingEstateTenants
+  comment: Sent to the client when the 'Estate Holder Rights' submenu or the 'Shared Estate Settings' menu is opened.
+  opcode: 604
+  size: 152
+- name: HousingEstateTags
+  comment: Sent to the client when the 'Estate Tag Settings' menu is opened.
+  opcode: 889
+  size: 16
+- name: HousingEstateRightsholders
+  comment: Sent to the client when the 'Estate Holder Rights' menu is opened.
+  opcode: 114
+  size: 216
+- name: LogMessageTextParameters
+  comment: Sent to the client when they successfully rename their estate.
+  opcode: 107
+  size: 40
+- name: LogMessageTargetTextParameters
+  comment: Sent to the client when they successfully change any estate rightsholders settings or add a new tenant to the estate.
+  opcode: 593
+  size: 64
 ClientZoneIpcType:
 - name: InitRequest
   comment: Sent by the client when they successfully initialize with the server, and they need several bits of information (e.g. what zone to load.)
@@ -896,10 +936,34 @@ ClientZoneIpcType:
   comment: Unknown purpose.
   opcode: 448
   size: 16
+- name: EventReturnHandler4
+  comment: Unknown purpose.
+  opcode: 453
+  size: 24
 - name: EventReturnHandler8
   comment: Unknown purpose.
   opcode: 373
   size: 40
+- name: EventReturnHandler16
+  comment: Unknown purpose.
+  opcode: 846
+  size: 72
+- name: EventReturnHandler32
+  comment: Unknown purpose.
+  opcode: 639
+  size: 136
+- name: EventReturnHandler64
+  comment: Unknown purpose.
+  opcode: 525
+  size: 264
+- name: EventReturnHandler128
+  comment: Unknown purpose.
+  opcode: 842
+  size: 520
+- name: EventReturnHandler255
+  comment: Unknown purpose.
+  opcode: 224
+  size: 1032
 - name: Config
   comment: Unknown purpose.
   opcode: 166
@@ -910,20 +974,32 @@ ClientZoneIpcType:
   size: 16
 - name: EventYieldHandler4
   comment: Unknown purpose.
-  opcode: 453
+  opcode: 700
   size: 24
+- name: EventYieldHandler8
+  comment: Unknown purpose.
+  opcode: 120
+  size: 40
 - name: EventYieldHandler16
   comment: Unknown purpose.
-  opcode: 222
+  opcode: 105
   size: 72
 - name: EventYieldHandler32
   comment: Unknown purpose.
-  opcode: 362
+  opcode: 301
   size: 136
+- name: EventYieldHandler64
+  comment: Unknown purpose.
+  opcode: 362
+  size: 264
 - name: EventYieldHandler128
   comment: Unknown purpose.
-  opcode: 1239
+  opcode: 625
   size: 520
+- name: EventYieldHandler255
+  comment: Unknown purpose.
+  opcode: 902
+  size: 1032
 - name: UnkCall2
   comment: Unsure the true purpose of this, but it's needed for the Unending Journey to function.
   opcode: 697
@@ -1224,11 +1300,11 @@ ClientZoneIpcType:
   comment: Sent when opening up the Duty Finder.
   opcode: 423
   size: 8
-- name: UnkMarketBoardRequest1
+- name: ReuqestMarketBoardItem
   comment: Sent when requesting an item's offers I think?
   opcode: 237
   size: 8
-- name: UnkMarketBoardRequest2
+- name: RequestMarketBoardOffers
   comment: Sent when requesting an item's offers too I think?
   opcode: 205
   size: 8
@@ -1244,6 +1320,46 @@ ClientZoneIpcType:
   comment: Sent when joining a Fellowship from the Fellowship Finder.
   opcode: 555
   size: 8
+- name: BuyMarketBoardItem
+  comment: Sent when buying an item from the marketboard.
+  opcode: 337
+  size: 40
+- name: StartUIEvent
+  comment: Sent when the client selects certain UI options (e.g., the 'Purchase Construction Permit' option in Housing submenus).
+  opcode: 669
+  size: 8
+- name: BuildHousePreset
+  comment: Sent when the client builds their estate from a permit's preset.
+  opcode: 893
+  size: 32
+- name: SetHousingEstateGreeting
+  comment: Sent when the client updates their estate's greeting.
+  opcode: 595
+  size: 208
+- name: RequestEstateRightsholders
+  comment: Sent when the client opens the 'Estate Holder Rights' menu.
+  opcode: 824
+  size: 8
+- name: UpdateEstateRightsholders
+  comment: Sent when the client changes something in the 'Estate Holder Rights' menu.
+  opcode: 904
+  size: 56
+- name: UpdateSharedEstateTenantsPermissions
+  comment: Sent when the client adds/removes a tenant, or changes any permission for any of them in the 'Shared Estate Settings' menu.
+  opcode: 265
+  size: 48
+- name: RenameEstate
+  comment: Sent when the client renames their estate.
+  opcode: 222
+  size: 32
+- name: RemodelExterior
+  comment: Sent when the client changes their estate exterior in the 'Remodel Exterior' menu.
+  opcode: 192
+  size: 48
+- name: RemodelInterior
+  comment: Sent when the client changes their estate interior in the 'Remodel Interior' menu.
+  opcode: 182
+  size: 48
 ServerLobbyIpcType:
 - name: NackReply
   comment: Sent by the server to indicate an lobby error occured.

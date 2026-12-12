@@ -85,7 +85,7 @@ impl LuaEventHandler {
                 let ct_id = id.0;
                 game_data.get_custom_talk_variables(ct_id)
             }
-            // NOTE: ExitRange Lua script uses AetheryteSystemDefine variables, that's why it's here...
+            // ExitRange Lua script uses AetheryteSystemDefine variables
             HandlerType::Aetheryte | HandlerType::ExitRange => game_data.get_aetheryte_variables(),
             _ => Vec::new(),
         };

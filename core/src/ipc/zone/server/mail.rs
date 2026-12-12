@@ -75,6 +75,7 @@ pub struct AttachedItemInfo {
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, FromRepr)]
 pub enum LetterType {
     /// This letter was sent by a player.

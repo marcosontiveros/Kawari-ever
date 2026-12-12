@@ -367,8 +367,13 @@ impl ZoneConnection {
             .filter(|i| i.item_id != 0 && i.item_quantity > 0)
             .count();
         if amount_taken == 0 {
-            self.actor_control_self(ActorControlCategory::LogMessage2 {
+            self.actor_control_self(ActorControlCategory::LogMessage {
                 log_message: LogMessageType::UnableToAcceptAttachmentInventoryFull as u32,
+                param1: 0,
+                param2: 0,
+                param3: 0,
+                param4: 0,
+                param5: 0,
             })
             .await;
             tracing::warn!(
@@ -399,8 +404,13 @@ impl ZoneConnection {
             .count();
 
         if amount_taken < remaining_items {
-            self.actor_control_self(ActorControlCategory::LogMessage2 {
+            self.actor_control_self(ActorControlCategory::LogMessage {
                 log_message: LogMessageType::UnableToAcceptAttachmentInventoryFull as u32,
+                param1: 0,
+                param2: 0,
+                param3: 0,
+                param4: 0,
+                param5: 0,
             })
             .await;
             tracing::warn!(

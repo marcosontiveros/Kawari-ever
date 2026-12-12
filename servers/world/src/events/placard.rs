@@ -7,8 +7,8 @@ use crate::{
 };
 use kawari::{
     common::{
-        ContainerType, EstateType, HouseId, LandData, LandFlag, LogMessageType, ObjectId,
-        ObjectTypeId, PlotOwnerType, PlotState, SharedEstateFlag, internal_housing_row,
+        ContainerType, CrestData, EstateType, HouseId, LandData, LandFlag, LogMessageType,
+        ObjectId, ObjectTypeId, PlotState, SharedEstateFlag, internal_housing_row,
     },
     config::get_config,
     ipc::zone::{
@@ -364,8 +364,12 @@ impl EventHandler for PlacardEventHandler {
 
                     // Once the bid is placed, create the house in the database and inform the player they placed the bid
                     let mut database = connection.database.lock();
-                    database
-                        .add_house(house_id, connection.player_data.character.content_id as u64);
+                    let mut game_data = connection.game_data.lock();
+                    database.add_house(
+                        &mut game_data,
+                        house_id,
+                        connection.player_data.character.content_id as u64,
+                    );
                     player.play_scene(
                         Self::SCENE_LOTTO_BID,
                         SceneFlags::HIDE_HOTBAR,
@@ -410,21 +414,20 @@ impl EventHandler for PlacardEventHandler {
                                 .actor_control_self(ActorControlCategory::UpdateWardMapIcon {
                                     plot_index,
                                     plot_state: PlotState::OwnedLand,
-                                    owner_type: PlotOwnerType::Individual,
+                                    estate_type: EstateType::PersonalEstate,
                                 })
                                 .await;
 
                             // Tell them they purchased the deed to their plot.
                             connection
-                                .send_eventlogmessage(
-                                    Some(event.id),
-                                    LogMessageType::PersonalPlotPurchased,
-                                    Some(vec![
-                                        placename_id as u32,
-                                        (ward_index + 1) as u32,
-                                        (plot_index + 1) as u32,
-                                    ]),
-                                )
+                                .actor_control_self(ActorControlCategory::LogMessagePlayer {
+                                    log_message: LogMessageType::PersonalPlotPurchased as u32,
+                                    param1: placename_id as u32,
+                                    param2: (ward_index + 1) as u32,
+                                    param3: (plot_index + 1) as u32,
+                                    param4: 0,
+                                    param5: 0,
+                                })
                                 .await;
 
                             // Update their owned housing so they can interact with the plot immediately
@@ -439,16 +442,17 @@ impl EventHandler for PlacardEventHandler {
                                 });
                             connection.send_ipc_self(ipc).await;
 
-                            // Next, send this weird ACS that has unknown behaviour for now
-                            // TODO: This might need to be networked too, unknown at this stage
+                            let house_id = HouseId::from_plot_ids(
+                                player.zone_data.zone_id,
+                                ward_index as u8,
+                                plot_index,
+                                connection.config.world_id,
+                            );
+
                             connection
-                                .actor_control_self(ActorControlCategory::UnkHousingRelated1 {
-                                    ward_zone_id: player.zone_data.zone_id,
-                                    world_id,
-                                    plot_index: plot_index as u16,
-                                    ward_index,
-                                    unk1: 1,
-                                    unk2: 0,
+                                .actor_control_self(ActorControlCategory::SetPlotCrest {
+                                    house_id,
+                                    crest_data: CrestData::from(1), // TODO: Get proper values
                                 })
                                 .await;
                         } else {

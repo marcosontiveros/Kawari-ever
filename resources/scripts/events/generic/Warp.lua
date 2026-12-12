@@ -31,7 +31,11 @@ function onReturn(scene, results, player)
             player:play_scene(0, HIDE_HOTBAR | NO_DEFAULT_CAMERA, {target_territory})
             return
         else
-            player:warp(EVENT_ID)
+            local builder = WarpBuilder()
+            builder:with_visibility(PLAYER_VISIBILITY_HIDE)
+            builder:to_warp(EVENT_ID)
+
+            player:warp(builder)
         end
     end
 
@@ -45,7 +49,11 @@ function onNestedEventFinished(handler, results, player)
     if handler == HANDLER_TYPE_EXIT_RANGE then
         if results[1] == 1 then
             -- ExitRange told us to warp out of the residental district
-            player:warp(EVENT_ID)
+            local builder = WarpBuilder()
+            builder:with_visibility(PLAYER_VISIBILITY_HIDE)
+            builder:to_warp(EVENT_ID)
+
+            player:warp(builder)
         end
         player:finish_event()
     end

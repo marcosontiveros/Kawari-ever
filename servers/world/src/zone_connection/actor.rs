@@ -236,7 +236,7 @@ impl ZoneConnection {
         let mut game_data = self.game_data.lock();
 
         CommonSpawn {
-            class_job: self.player_data.classjob.current_class as u8,
+            classjob_id: self.player_data.classjob.current_class as u8,
             name: self.player_data.character.name.clone(),
             health_points: base_parameters.hp,
             max_health_points: base_parameters.hp,

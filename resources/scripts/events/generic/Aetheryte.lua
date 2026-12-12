@@ -60,7 +60,15 @@ function onReturn(scene, results, player)
         elseif menu_option == AETHERNET_SUBMENU then
             if decision ~= AETHERNET_SUBMENU_CANCEL then
                 player:finish_event() -- Need to finish the event here, because warping does not return to this callback (the game will crash or softlock otherwise)
-                player:warp_aetheryte(decision)
+
+                local builder = WarpBuilder()
+                builder:with_vfx(112)
+                builder:with_type(WARP_TYPE_TOWN_TRANSLATE)
+                builder:with_visibility(PLAYER_VISIBILITY_FADE_OUT)
+                builder:with_flags(PREPARE_ZONING_FLAG_UNK2)
+                builder:to_aetheryte(decision)
+
+                player:warp(builder)
                 return
             end
         --[[elseif menu_option == REGISTER_FAVORITE_DSTN then

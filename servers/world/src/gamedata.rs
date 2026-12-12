@@ -39,6 +39,8 @@ use icarus::GoldSaucerContent::GoldSaucerContentSheet;
 use icarus::HalloweenNpcSelect::HalloweenNpcSelectSheet;
 use icarus::HousingAethernet::HousingAethernetSheet;
 use icarus::HousingLandSet::{HousingLandSetSheet, LandSetElement};
+use icarus::HousingPreset::HousingPresetSheet;
+use icarus::HousingRenovation::HousingRenovationSheet;
 use icarus::IKDRoute::IKDRouteSheet;
 use icarus::InstanceContent::InstanceContentSheet;
 use icarus::Item::ItemSheet;
@@ -54,6 +56,7 @@ use icarus::PlaceName::PlaceNameSheet;
 use icarus::PreHandler::PreHandlerSheet;
 use icarus::PublicContent::PublicContentSheet;
 use icarus::Quest::QuestSheet;
+use icarus::Race::RaceSheet;
 use icarus::Recipe::RecipeSheet;
 use icarus::SpecialShop::SpecialShopSheet;
 use icarus::SwitchTalkVariation::{SwitchTalkVariationRow, SwitchTalkVariationSheet};
@@ -65,9 +68,10 @@ use icarus::WarpLogic::WarpLogicSheet;
 use icarus::WeatherRate::WeatherRateSheet;
 use icarus::{MonsterNote::MonsterNoteSheet, MonsterNoteTarget::MonsterNoteTargetSheet};
 use icarus::{Tribe::TribeSheet, Warp::WarpSheet};
-use kawari::ipc::zone::{CommonSpawn, DamageElement};
+use kawari::ipc::zone::{CommonSpawn, DamageElement, PlotSize};
 use parking_lot::Mutex;
 use physis::equipment::EquipSlotCategory;
+use physis::excel::Sheet;
 use physis::layer::WardDivision;
 use physis::race::{Gender, Race, Tribe};
 use physis::resource::{Resource, ResourceResolver, SqPackResource, UnpackedResource};
@@ -89,8 +93,6 @@ use crate::InstanceQuery;
 #[derive(Debug, Clone, Default)]
 pub struct GameData {
     pub resource: ResourceResolver,
-
-    // Remember to keep frequently accessed or large sheets here, until we have a better caching solution.
     pub item_sheet: ItemSheet,
     pub classjob_exp_indexes: Vec<i8>,
     pub weather_rate_sheet: WeatherRateSheet,
@@ -159,9 +161,12 @@ pub struct GameData {
     pub aetheryte_sheet: AetheryteSheet,
     pub housing_aethernet_sheet: HousingAethernetSheet,
     pub warp_logic_sheet: WarpLogicSheet,
-
     pub gimmick_rect_lookup: HashMap<u32, u32>,
     pub fate_event_range_lookup: HashMap<u32, u32>,
+    pub classjob_category_sheet: Sheet,
+    pub race_sheet: RaceSheet,
+    pub housing_preset_sheet: HousingPresetSheet,
+    pub housing_renovation_sheet: HousingRenovationSheet,
 }
 
 /// Struct detailing various information about an item, pulled from the Items sheet.
@@ -422,15 +427,13 @@ impl GameData {
         load_sheet!(AetheryteSheet, aetheryte_sheet);
         load_sheet!(HousingAethernetSheet, housing_aethernet_sheet);
         load_sheet!(WarpLogicSheet, warp_logic_sheet);
+        load_sheet!(RaceSheet, race_sheet);
+        load_sheet!(HousingPresetSheet, housing_preset_sheet);
+        load_sheet!(HousingRenovationSheet, housing_renovation_sheet);
 
         let _ = set.join_all().await;
 
         let mut game_data = Arc::try_unwrap(game_data_mutex).unwrap().into_inner();
-        game_data.resource = setup_resource(
-            &game_path,
-            &config.filesystem.unpack_path.clone(),
-            &config.filesystem.additional_search_paths,
-        );
 
         for (_, row) in game_data.classjob_sheet.into_iter().flatten_subrows() {
             game_data.classjob_exp_indexes.push(row.ExpArrayIndex);
@@ -443,6 +446,20 @@ impl GameData {
         for (id, row) in game_data.fate_sheet.into_iter().flatten_subrows() {
             game_data.fate_event_range_lookup.insert(row.Location, id);
         }
+
+        game_data.resource = setup_resource(
+            &game_path,
+            &config.filesystem.unpack_path.clone(),
+            &config.filesystem.additional_search_paths,
+        );
+        let exh = game_data
+            .resource
+            .read_excel_sheet_header("ClassJobCategory")
+            .unwrap();
+        game_data.classjob_category_sheet = game_data
+            .resource
+            .read_excel_sheet(&exh, "ClassJobCategory", config.world.language())
+            .unwrap();
 
         game_data
     }
@@ -1193,19 +1210,11 @@ impl GameData {
 
     /// Returns the list of applicable classjob IDs based on the ClassJobCategory.
     pub fn get_applicable_classjobs(&mut self, classjob_category_id: u16) -> Vec<u8> {
-        let config = get_config();
-
-        let exh = self
-            .resource
-            .read_excel_sheet_header("ClassJobCategory")
-            .unwrap();
-        let sheet = self
-            .resource
-            .read_excel_sheet(&exh, "ClassJobCategory", config.world.language())
-            .unwrap();
-
         let mut classjobs = Vec::new();
-        let row = sheet.row(classjob_category_id as u32).unwrap();
+        let row = self
+            .classjob_category_sheet
+            .row(classjob_category_id as u32)
+            .unwrap();
 
         let applicable_classes = &row.columns[1..]; // First column is the label e.g. "Disciple of War"
         for (i, applicable) in applicable_classes.iter().enumerate() {
@@ -1804,6 +1813,50 @@ impl GameData {
         } else {
             Some(InstanceQuery::Public)
         }
+    }
+
+    /// Returns a tuple containing the exterior roof, walls, windows and door associated with a given housing permit item.
+    pub fn get_housingpreset_exterior_details_from_permit(
+        &self,
+        housing_permit_item_id: u32,
+    ) -> Option<(u16, u16, u16, u16)> {
+        let permit_data = self.item_sheet.row(housing_permit_item_id)?;
+        let housing_preset = self.housing_preset_sheet.row(permit_data.AdditionalData)?;
+        let roof_id = self
+            .item_sheet
+            .row(housing_preset.ExteriorRoof as u32)?
+            .AdditionalData;
+        let walls_id = self
+            .item_sheet
+            .row(housing_preset.ExteriorWall as u32)?
+            .AdditionalData;
+        let window_id = self
+            .item_sheet
+            .row(housing_preset.ExteriorWindow as u32)?
+            .AdditionalData;
+        let door_id = self
+            .item_sheet
+            .row(housing_preset.ExteriorDoor as u32)?
+            .AdditionalData;
+
+        Some((
+            roof_id as u16,
+            walls_id as u16,
+            window_id as u16,
+            door_id as u16,
+        ))
+    }
+
+    /// Returns a PlotSize associated with a given zone id and plot index.
+    pub fn get_plot_size(&mut self, territory_type_id: u16, plot_index: u32) -> Option<PlotSize> {
+        let land_sets = self.get_land_sets(internal_housing_row(territory_type_id)?)?;
+        PlotSize::from_repr(land_sets[plot_index as usize].PlotSize)
+    }
+
+    /// Returns a zone id from a given housing style on the HousingRenovation sheet.
+    pub fn get_housing_territory_from_housingrenovation(&self, style_id: i32) -> Option<u16> {
+        let row = self.housing_renovation_sheet.row(style_id as u32)?;
+        Some(row.Territory)
     }
 }
 

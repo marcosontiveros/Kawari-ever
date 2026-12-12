@@ -94,6 +94,8 @@ pub enum NetworkedActor {
         autoattack_target: Option<ObjectId>,
         /// In half-seconds (the current server logic tick.)
         autoattack_timing: i64,
+        /// Homepoint aetheryte.
+        homepoint: i32,
     },
     Npc {
         state: NpcState,

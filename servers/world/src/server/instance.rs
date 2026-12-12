@@ -216,10 +216,6 @@ impl Instance {
             } else if config.world.generate_navmesh {
                 instance.generate_navmesh =
                     NavmeshGenerationStep::Needed(nvm_path.to_str().unwrap().to_string());
-            } else {
-                tracing::warn!(
-                    "Failed to read {nvm_path:?}, monsters will not function correctly!"
-                );
             }
         }
 
@@ -437,7 +433,7 @@ impl Instance {
 
         // TODO: does classjob/tribe even apply to NPCs?
         let modifiers = game_data
-            .get_class_job_modifiers(spawn.common.class_job as u32)
+            .get_class_job_modifiers(spawn.common.classjob_id as u32)
             .expect("Failed to read param grow");
 
         let tribe_row = game_data
@@ -451,7 +447,7 @@ impl Instance {
             .expect("Failed to read param grow");
 
         let primary_stat = game_data
-            .get_job_primary_stat(spawn.common.class_job as u16)
+            .get_job_primary_stat(spawn.common.classjob_id as u16)
             .unwrap_or(1);
 
         let mut parameters = BaseParameters::default();
@@ -549,6 +545,7 @@ impl Instance {
                 combo_sequence: 0,
                 autoattack_target: None,
                 autoattack_timing: 0,
+                homepoint: 0,
             },
         );
     }

@@ -5,6 +5,7 @@ use crate::common::ContainerType;
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum TradingAction {
     #[default]

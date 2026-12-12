@@ -6,7 +6,7 @@ use diesel::{
     sql_types::Text,
     sqlite::Sqlite,
 };
-use icarus::{ClassJob::ClassJobSheet, Race::RaceSheet};
+use icarus::ClassJob::ClassJobSheet;
 use kawari::{
     common::{
         ContainerType, ItemOperationKind, LegacyEquipmentModelId, TerritoryIntendedUse,
@@ -50,7 +50,6 @@ pub const MAX_LARGE_STORAGE: usize = 50;
 
 #[derive(Debug, Clone, Deserialize, Serialize, AsExpression, FromSqlRow)]
 #[diesel(sql_type = Text)]
-
 pub struct Inventory {
     pub equipped: EquippedStorage,
     pub pages: [GenericStorage<MAX_NORMAL_STORAGE>; 4],
@@ -168,9 +167,7 @@ impl Inventory {
 
     /// Equip the starting items for a given race
     pub fn equip_racial_items(&mut self, race_id: u8, gender: u8, game_data: &mut GameData) {
-        let config = get_config();
-        let sheet = RaceSheet::read_from(&mut game_data.resource, config.world.language()).unwrap();
-        let row = sheet.row(race_id as u32).unwrap();
+        let row = game_data.race_sheet.row(race_id as u32).unwrap();
 
         let ids = if gender == 0 {
             [

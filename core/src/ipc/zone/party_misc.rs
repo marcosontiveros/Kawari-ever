@@ -7,6 +7,7 @@ use binrw::binrw;
 
 #[binrw]
 #[brw(repr = u16)]
+#[repr(u16)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PartyUpdateStatus {
     #[default]
@@ -30,6 +31,7 @@ pub enum PartyUpdateStatus {
 // TODO: This should maybe be moved to a more common place since it encompasses all (?) invite types?
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum InviteType {
     #[default]
@@ -42,6 +44,7 @@ pub enum InviteType {
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum InviteReply {
     #[default]
@@ -52,6 +55,7 @@ pub enum InviteReply {
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default)]
 pub enum InviteUpdateType {
     #[default]
@@ -119,6 +123,7 @@ pub struct PartyMemberPositions {
 /// Values used to bitwise-OR into the ready check "content id". The ready check feature re-uses the target_content_id field of PartyUpdate as a pseudo-array of party members. Each party member's index directly corresponds to (ReadyCheckReply as u64) << (8 * party_member_index). In other words, each byte in the u64 target content id is reused for each party member (little endian). For each vote, the server sends a newly updated target content id reflecting the current status of all voters, via PartyUpdate.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ReadyCheckReply {
     /// If the player hasn't answered yet, their response is set to this value.

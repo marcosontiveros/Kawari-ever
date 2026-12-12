@@ -102,18 +102,29 @@ function onNestedEventFinished(handler, results, player)
 end
 
 function onReturn(scene, results, player)
+    if ANSWER_SCENES[scene] then
+        onAnswer(scene, results, player)
+        return
+    end
+
     if scene == 50 then
         -- Accept the quest, this also matches up with the client-side UI
         player:accept_quest(EVENT_ID)
         -- In retail the quest starts on sequence 1
         player:quest_sequence(EVENT_ID, SEQ_ATTUNE_AND_TALK)
 
-        local old_position = player.position
+        local pos = player.position
+        local old_position = { x = pos.x, y = pos.y, z = pos.z }
         local old_rotation = player.rotation
 
         -- Just like in retail, "seamlessly" transition them to the opening version of Limsa Lominsa:
-        local destination = TERRITORYTYPE0 or FALLBACK_TERRITORY
-        player:change_territory(destination, { x = old_position.x, y = old_position.y, z = old_position.z }, old_rotation)
+        local builder = WarpBuilder()
+        builder:with_position(old_position)
+        builder:with_rotation(old_rotation)
+        builder:with_visibility(PLAYER_VISIBILITY_HIDE)
+        builder:with_flags(PREPARE_ZONING_FLAG_PRESERVE_COMPANION)
+        builder:to_territory_type(TERRITORYTYPE0 or FALLBACK_TERRITORY)
+        player:warp(builder)
 
     elseif scene == 2 then
         player:play_scene(3, CUTSCENE_FLAGS, {})
@@ -135,7 +146,11 @@ function onReturn(scene, results, player)
     player:finish_event()
 end
 
-function onYield(scene, id, results, player)
+-- The client answers these scenes with what Kawari used to read as a yield (opcode 453). Upstream
+-- fixed that opcode: it is the scene returning, so they come through onReturn now. Both lead here.
+ANSWER_SCENES = { [0] = true, [4] = true, [7] = true }
+
+function onAnswer(scene, results, player)
     if scene == 0 and results[1] == 1 then
         -- Play the introductory text if accepted (this has to be played from Momodi)
         player:play_scene(50, HIDE_HOTBAR, {})
@@ -153,4 +168,8 @@ function onYield(scene, id, results, player)
     end
 
     player:finish_event()
+end
+
+function onYield(scene, id, results, player)
+    onAnswer(scene, results, player)
 end

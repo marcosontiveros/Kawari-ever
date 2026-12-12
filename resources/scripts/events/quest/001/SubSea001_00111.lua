@@ -81,7 +81,11 @@ function onTalk(target, player)
     player:finish_event()
 end
 
-function onYield(scene, id, results, player)
+-- The client answers these scenes with what Kawari used to read as a yield (opcode 453). Upstream
+-- fixed that opcode: it is the scene returning, so they come through onReturn now. Both lead here.
+ANSWER_SCENES = { [0] = true, [2] = true, [16] = true, [17] = true }
+
+local function onAnswer(scene, results, player)
     if scene == 0 and results[1] == 1 then
         player:accept_quest(EVENT_ID)
         player:quest_sequence(EVENT_ID, SEQ_GO_OUTSIDE)
@@ -90,7 +94,10 @@ function onYield(scene, id, results, player)
     elseif scene == 2 and results[1] == 1 then
         player:quest_sequence(EVENT_ID, SEQ_TOUR)
         player:finish_event()
-        player:change_territory_pop_range(LOWER_DECKS_TERRITORY, LOWER_DECKS_POP_RANGE)
+        local builder = WarpBuilder()
+        builder:with_pop_range(LOWER_DECKS_POP_RANGE)
+        builder:to_territory_type(LOWER_DECKS_TERRITORY)
+        player:warp(builder)
         return
     elseif scene == 16 and results[1] == 1 then
         player:play_scene(17, HIDE_HOTBAR, {})
@@ -103,7 +110,16 @@ function onYield(scene, id, results, player)
     player:finish_event()
 end
 
+function onYield(scene, id, results, player)
+    onAnswer(scene, results, player)
+end
+
 function onReturn(scene, results, player)
+    if ANSWER_SCENES[scene] then
+        onAnswer(scene, results, player)
+        return
+    end
+
     -- Herbs: the first scene leads into the second, and the second one picks it up
     if scene >= 3 and scene <= 14 then
         local index = (scene - 3) // 2

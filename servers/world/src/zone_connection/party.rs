@@ -145,15 +145,6 @@ impl ZoneConnection {
     }
 
     pub async fn received_strategy_board(&mut self, content_id: u64, board_data: StrategyBoard) {
-        // TODO: Figure out what all these mean!
-        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::BeginStrategyBoardSession {
-            unk1: 0x01010100,
-            unk2: 0x04010101,
-            unk3: 0x00010101,
-        });
-
-        self.send_ipc_self(ipc).await;
-
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::StrategyBoard {
             content_id,
             board_data,

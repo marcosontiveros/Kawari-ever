@@ -16,6 +16,7 @@ use super::{
 
 #[binrw]
 #[brw(repr = u16)]
+#[repr(u16)]
 #[derive(Debug, PartialEq, Default)]
 pub enum ConnectionType {
     /// An invalid connection.

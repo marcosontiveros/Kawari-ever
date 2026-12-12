@@ -1,9 +1,9 @@
 use crate::{
-    RemakeMode, ToServer,
+    RemakeMode, ToServer, WarpInfo,
     inventory::{CrystalKind, CurrencyKind},
 };
 use kawari::{
-    common::Position,
+    common::WarpType,
     ipc::zone::{EventType, GrandCompany, SceneFlags, ServerZoneIpcSegment},
     packet::PacketSegment,
 };
@@ -11,24 +11,14 @@ use physis::savedata::chardat::CustomizeData;
 
 #[derive(Clone, Debug)]
 pub enum LuaTask {
-    ChangeTerritory {
-        zone_id: u16,
-        exit_position: Option<Position>,
-        exit_rotation: Option<f32>,
-    },
+    Warp(WarpInfo),
     SetRemakeMode(RemakeMode),
-    Warp {
-        warp_id: u32,
-    },
     BeginLogOut,
     FinishEvent {
         nested_args: Vec<i32>,
     },
     UnlockClassJob {
         classjob_id: u8,
-    },
-    WarpAetheryte {
-        aetheryte_id: u32,
     },
     ToggleInvisibility {
         invisible: bool,
@@ -181,11 +171,9 @@ pub enum LuaTask {
     IncompleteQuest {
         id: u32,
     },
-    AbandonContent,
     SetHomepoint {
         homepoint: u16,
     },
-    ReturnToHomepoint,
     JoinContent {
         id: u32,
     },
@@ -216,4 +204,7 @@ pub enum LuaTask {
         customize: CustomizeData,
     },
     ToServer(ToServer),
+    GoToOldLocation {
+        warp_type: WarpType,
+    },
 }

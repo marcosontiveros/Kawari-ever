@@ -1,5 +1,5 @@
 use crate::{
-    common::{read_string, value_to_flag_byte_index_value, write_string},
+    common::{SHORT_COMMENT_MAX_LENGTH, read_string, value_to_flag_byte_index_value, write_string},
     constants::AVAILABLE_CLASSJOBS,
     ipc::zone::{GrandCompany, OnlineStatusMask, SocialListUILanguages},
 };
@@ -12,13 +12,13 @@ pub struct SearchInfo {
     pub online_status: OnlineStatusMask,
     pub unk1: [u8; 9],
     pub selected_languages: SocialListUILanguages,
-    #[brw(pad_size_to = 60)]
-    #[br(count = 60)]
+    #[brw(pad_size_to = SHORT_COMMENT_MAX_LENGTH)]
+    #[br(count = SHORT_COMMENT_MAX_LENGTH)]
     #[br(map = read_string)]
     #[bw(map = write_string)]
     pub comment: String,
-    #[br(count = 138)]
-    #[brw(pad_size_to = 138)]
+    #[br(count = 137)]
+    #[brw(pad_size_to = 137)]
     pub unk: Vec<u8>,
 }
 

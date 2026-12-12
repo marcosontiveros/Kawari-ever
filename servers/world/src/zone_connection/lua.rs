@@ -10,7 +10,7 @@ use icarus::AetherCurrent::AetherCurrentSheet;
 use kawari::{
     common::{
         ContainerType, ERR_INVENTORY_ADD_FAILED, HandlerId, InstanceContentType, ObjectTypeId,
-        ObjectTypeKind, WarpType,
+        ObjectTypeKind,
     },
     constants::{
         ADVENTURE_BITMASK_SIZE, AETHER_CURRENT_BITMASK_SIZE,
@@ -50,29 +50,13 @@ impl ZoneConnection {
         player.queued_tasks.clear();
         for task in &tasks {
             match task {
-                LuaTask::ChangeTerritory {
-                    zone_id,
-                    exit_position,
-                    exit_rotation,
-                } => {
-                    self.change_zone(
-                        *zone_id,
-                        *exit_position,
-                        *exit_rotation,
-                        WarpType::Normal,
-                        0,
-                    )
-                    .await
-                }
+                LuaTask::Warp(info) => self.warp(info.clone(), &player.zone_data, None).await,
                 LuaTask::SetRemakeMode(remake_mode) => {
                     let mut database = self.database.lock();
                     database.set_remake_mode(
                         player.player_data.character.content_id as u64,
                         *remake_mode,
                     );
-                }
-                LuaTask::Warp { warp_id } => {
-                    self.warp(*warp_id).await;
                 }
                 LuaTask::BeginLogOut => self.begin_log_out().await,
                 LuaTask::FinishEvent { nested_args } => {
@@ -126,9 +110,6 @@ impl ZoneConnection {
                         );
                         self.send_inventory().await;
                     }
-                }
-                LuaTask::WarpAetheryte { aetheryte_id } => {
-                    self.warp_aetheryte(*aetheryte_id, &player.zone_data).await;
                 }
                 LuaTask::ToggleInvisibility { invisible } => {
                     self.set_invisibility(*invisible).await;
@@ -613,16 +594,6 @@ impl ZoneConnection {
                         self.incomplete_quest(*id).await;
                     }
                 }
-                LuaTask::AbandonContent => {
-                    // Signal to the global server to leave this content.
-                    self.handle
-                        .send(ToServer::LeaveContent(
-                            self.id,
-                            self.player_data.character.actor_id,
-                            self.old_location.unwrap(),
-                        ))
-                        .await;
-                }
                 LuaTask::SetHomepoint { homepoint } => {
                     self.player_data.aetheryte.homepoint = *homepoint as i32;
 
@@ -631,13 +602,13 @@ impl ZoneConnection {
                         id: *homepoint as u32,
                     })
                     .await;
-                }
-                LuaTask::ReturnToHomepoint => {
-                    self.warp_aetheryte(
-                        self.player_data.aetheryte.homepoint as u32,
-                        &player.zone_data,
-                    )
-                    .await;
+
+                    self.handle
+                        .send(ToServer::SetHomepoint(
+                            self.player_data.character.actor_id,
+                            *homepoint as i32,
+                        ))
+                        .await;
                 }
                 LuaTask::JoinContent { id } => {
                     self.join_content(*id as u16, DutyFinderSetting::default())
@@ -780,6 +751,9 @@ impl ZoneConnection {
                 }
                 LuaTask::ToServer(msg) => {
                     self.handle.send(msg.clone()).await;
+                }
+                LuaTask::GoToOldLocation { warp_type } => {
+                    self.go_to_old_location(*warp_type, &player.zone_data).await;
                 }
             }
         }

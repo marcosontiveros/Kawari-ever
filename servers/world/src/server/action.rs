@@ -264,11 +264,13 @@ pub fn execute_action(
                 teleport_query,
                 parameters,
                 spawn,
+                homepoint,
                 ..
             } => {
                 lua_player.player_data.teleport_query = teleport_query.clone();
                 lua_player.base_parameters = parameters.clone();
                 lua_player.player_data.character.content_id = spawn.content_id as i64;
+                lua_player.player_data.aetheryte.homepoint = *homepoint;
             }
             NetworkedActor::Npc { parameters, .. } => {
                 lua_player.base_parameters = parameters.clone()
@@ -794,7 +796,7 @@ pub fn execute_action(
                         health_points: common_spawn.health_points,
                         max_health_points: common_spawn.max_health_points,
                         resource_points: common_spawn.resource_points,
-                        classjob_id: common_spawn.class_job,
+                        classjob_id: common_spawn.classjob_id,
                         entry_count: num_self_entries,
                         statuses: self_entries,
                         ..Default::default()
@@ -832,7 +834,7 @@ pub fn execute_action(
                         health_points: common_spawn.health_points,
                         max_health_points: common_spawn.max_health_points,
                         resource_points: common_spawn.resource_points,
-                        classjob_id: common_spawn.class_job,
+                        classjob_id: common_spawn.classjob_id,
                         entry_count: num_target_entries,
                         statuses: target_entries,
                         ..Default::default()

@@ -11,10 +11,24 @@ use mlua::{UserData, UserDataFields, UserDataMethods};
 use serde_derive::{Deserialize, Serialize};
 use strum_macros::{Display, EnumIter, EnumString, FromRepr};
 
-use crate::{festivals::festival_name, ipc::zone::DutyFinderSetting, opcodes::ClientZoneIpcType};
+use crate::{
+    festivals::festival_name,
+    ipc::zone::{DutyFinderSetting, PlotSize},
+    opcodes::ClientZoneIpcType,
+};
+
+// The MAX_LENGTH constants below all are +1 in size to account for the null terminator.
+/// Maximum length of several things the player can name (e.g., their chocobo, linkshells, housing estates, etc.).
+pub const SHORT_NAME_MAX_LENGTH: usize = 21;
 
 /// Maxmimum length of a character's name.
 pub const CHAR_NAME_MAX_LENGTH: usize = 32;
+
+/// Maximum length of various text fields used for "short" comments (e.g, mail previews, player search comments, etc.).
+pub const SHORT_COMMENT_MAX_LENGTH: usize = 61;
+
+/// Maximum length of various text fields used for "long" comments (e.g, estate greetings, party finder descriptions, etc.).
+pub const LONG_COMMENT_MAX_LENGTH: usize = 193;
 
 /// Maximum length of most (all?) chat messages.
 pub const MESSAGE_MAX_LENGTH: usize = 1024;
@@ -155,6 +169,7 @@ pub fn should_respawn_mobs(intended_use: TerritoryIntendedUse) -> bool {
 
 #[binrw]
 #[brw(repr(u32))]
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum DistanceRange {
     Normal = 0x0,
@@ -264,6 +279,7 @@ impl std::fmt::Debug for MoveAnimationType {
 /// The client sends this to inform the server about its player's current state when moving around.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MoveAnimationState {
     #[default]
@@ -282,6 +298,7 @@ pub enum MoveAnimationState {
 /// The client sends this to inform the server about its player's current state when jumping.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum JumpState {
     /// The player is descending back to the ground, or isn't jumping at all.
@@ -649,6 +666,7 @@ impl diesel::deserialize::FromSql<diesel::sql_types::Integer, diesel::sqlite::Sq
 // NOTE: When adding a new container type, make sure to add it to InventoryIterator!
 #[binrw]
 #[brw(repr = u16)]
+#[repr(u16)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Display, Deserialize, Serialize)]
 pub enum ContainerType {
     #[default]
@@ -823,6 +841,8 @@ pub enum LogMessageType {
     UnableToAcceptAttachmentInventoryFull = 379,
     /// "Unable to accept linkshell invite."
     UnableToAcceptLSInvite = 477,
+    /// "The \[item\] is added to your inventory."
+    ItemAddedToInventory = 789,
     /// "\[Something\] line \[something else\]."
     FishingCastLine = 1110,
     /// "Nothing bites. The bait you are using may not be suited to this location."
@@ -841,12 +861,20 @@ pub enum LogMessageType {
     BossRoomSealed = 2013,
     /// "\[Location\] is no longer sealed!"
     BossRoomUnsealed = 2014,
+    /// "Duels permitted in current area."
+    DuelsPermittedInCurrentArea = 2692,
+    /// "Duels not permitted in current area."
+    DuelsNotPermittedInCurrentArea = 2693,
     /// "Unable to complete transaction. This land has already been purchased."
     PlotAlreadyPurchased = 3312,
     /// "Unable to complete transaction. Insufficient gil."
     PlotBidInsufficientGil = 3314,
     /// "You purchase the deed to plot <param 3>, ward <param 2>, PlaceName <param 1>."
     PersonalPlotPurchased = 3350,
+    /// "You change the estate name to <string>."
+    EstateNameChanged = 3380,
+    /// "Greeting updated.", used when updating an estate's greeting message.
+    GreetingUpdated = 3381,
     /// "Unable to execute command. You are not authorized to purchase land."
     NotAuthorizedToPurchasePlot = 3392,
     /// "This plot of land is not yet reay for purchase."
@@ -1241,6 +1269,43 @@ impl HouseId {
             unk1: 0,
         }
     }
+
+    /// Convenience helper that returns a HouseId representing an apartment (not an estate) from its constituent parts.
+    pub fn from_apartment_ids(
+        territory_type_id: u16,
+        ward_index: u8,
+        room_number: u16,
+        world_id: u16,
+        is_in_subdivision: bool,
+    ) -> Self {
+        let apartment_division_plot_index = if is_in_subdivision { 1 } else { 0 };
+        let mut the_id = HouseId::from_plot_ids(
+            territory_type_id,
+            ward_index,
+            apartment_division_plot_index,
+            world_id,
+        );
+        the_id.unit.apartment_flag = true;
+        the_id.room_number = room_number;
+
+        the_id
+    }
+
+    pub fn is_fc_chamber(&self) -> bool {
+        !self.unit.apartment_flag && self.room_number > 0
+    }
+
+    pub fn is_apartment(&self) -> bool {
+        self.unit.apartment_flag && self.room_number > 0
+    }
+
+    pub fn is_house(&self) -> bool {
+        !self.unit.apartment_flag && self.room_number == 0
+    }
+
+    pub fn is_apartment_lobby(&self) -> bool {
+        self.unit.apartment_flag && self.room_number == 0
+    }
 }
 
 #[cfg(feature = "server")]
@@ -1280,7 +1345,8 @@ impl From<i64> for HouseId {
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/HousingManager.cs>
 #[binrw]
 #[brw(repr = u8)]
-#[derive(Clone, Copy, Debug, Default)]
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum EstateType {
     #[default]
     FreeCompanyEstate = 0,
@@ -1295,21 +1361,26 @@ pub enum EstateType {
 
 /// Used for housing.
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Housing/OutdoorTerritory.cs>
+/// NOTE: We deviate from ClientStruct's naming of None and UnownedLand here because we also squeeze apartments in.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PlotState {
-    None = 0,
+    /// For plots, none. For apartment buildings, there's now at least one vacant apartment.
+    NoneOrApartmentsOpen = 0,
+    /// For plots,  it'll show as unowned. For apartment buildings, there are no more vacant apartments.
     #[default]
-    UnownedLand = 1,
+    UnownedLandOrApartmentsFull = 1,
     OwnedLand = 2,
     OwnedEstate = 3,
 }
 
 /// Used for housing.
-/// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/HousingManager.cs>
+/// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Housing/OutdoorTerritory.cs>
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PlotOwnerType {
     FreeCompany = 0,
@@ -1463,6 +1534,7 @@ impl std::fmt::Debug for DeepDungeonRoomFlag {
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Fate/FateContext.cs>.
 #[binrw]
 #[brw(repr = u32)]
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum FateState {
     #[default]
@@ -1554,12 +1626,28 @@ impl std::fmt::Debug for SharedGroupTimelineState {
 
 /// For Free Company crests.
 #[binrw]
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CrestData {
+    /// This value + 91000 gives the icon ID for the crest's symbol.
     pub charge: u8,
     pub unk1: [u8; 3],
     pub ordinary_tincturies: u8,
     pub unk2: [u8; 3],
+}
+
+impl From<CrestData> for i64 {
+    fn from(the_crest: CrestData) -> Self {
+        let mut cursor = Cursor::new(Vec::new());
+        the_crest.write_le(&mut cursor).unwrap();
+        i64::from_le_bytes(cursor.into_inner().try_into().unwrap_or_default())
+    }
+}
+
+impl From<i64> for CrestData {
+    fn from(the_crest: i64) -> Self {
+        let mut cursor = Cursor::new(the_crest.to_le_bytes());
+        CrestData::read_le(&mut cursor).unwrap_or_default()
+    }
 }
 
 /// Returns whether or not new instances of this `TerritoryIntendedUse` should be "private" (i.e. no other players are allowed to enter.)
@@ -1571,16 +1659,89 @@ pub fn is_private_area(intended_use: TerritoryIntendedUse) -> bool {
         || intended_use == TerritoryIntendedUse::OpeningArea
 }
 
+pub const MIST_ZONE_ID: u16 = 339;
+pub const LAVBEDS_ZONE_ID: u16 = 340;
+pub const GOBLET_ZONE_ID: u16 = 341;
+pub const SHIROGANE_ZONE_ID: u16 = 641;
+pub const EMPYREUM_ZONE_ID: u16 = 979;
+
 /// Returns the internal housing row used for certain sheets.
 pub fn internal_housing_row(zone_id: u16) -> Option<u32> {
     match zone_id {
-        339 => Some(0), // Mist
-        340 => Some(1), // The Lavender Beds
-        341 => Some(2), // The Goblet
-        641 => Some(3), // Shirogane
-        979 => Some(4), // Empyreum
+        MIST_ZONE_ID => Some(0),      // Mist
+        LAVBEDS_ZONE_ID => Some(1),   // The Lavender Beds
+        GOBLET_ZONE_ID => Some(2),    // The Goblet
+        SHIROGANE_ZONE_ID => Some(3), // Shirogane
+        EMPYREUM_ZONE_ID => Some(4),  // Empyreum
         _ => None,
     }
+}
+
+// TODO: If we find that these functions below are able to be found via sheets, we should do that instead
+
+/// Returns the apartment zone id relevant to a given housing district.
+pub fn internal_apartment_zone_id(ward_zone_id: u16) -> Option<u16> {
+    match ward_zone_id {
+        MIST_ZONE_ID => Some(608),      // Topmast Apartment
+        LAVBEDS_ZONE_ID => Some(609),   // Lily Hills Apartment
+        GOBLET_ZONE_ID => Some(610),    // Sultana's Breath Apartment
+        SHIROGANE_ZONE_ID => Some(655), // Kobai Goten Apartment
+        EMPYREUM_ZONE_ID => Some(999),  // Ingleside Apartment
+        _ => None,
+    }
+}
+
+/// Returns the apartment lobby zone id relevant to a given housing district.
+pub fn internal_apartment_lobby_zone_id(zone_id: u16) -> Option<u16> {
+    match zone_id {
+        MIST_ZONE_ID => Some(573),      // Topmast Lobby
+        LAVBEDS_ZONE_ID => Some(574),   // Lily Hills Lobby
+        GOBLET_ZONE_ID => Some(575),    // Sultana's Breath Lobby
+        SHIROGANE_ZONE_ID => Some(654), // Kobai Goten Lobby
+        EMPYREUM_ZONE_ID => Some(985),  // Ingleside Lobby
+        _ => None,
+    }
+}
+
+/// Returns the private chamber zone id relevant to a given housing district.
+pub fn internal_fc_chamber_zone_id(ward_zone_id: u16) -> Option<u16> {
+    match ward_zone_id {
+        MIST_ZONE_ID => Some(384),
+        LAVBEDS_ZONE_ID => Some(385),
+        GOBLET_ZONE_ID => Some(386),
+        SHIROGANE_ZONE_ID => Some(652),
+        EMPYREUM_ZONE_ID => Some(983),
+        _ => None,
+    }
+}
+
+/// Returns the default interior style for a given housing district and plot type.
+pub fn internal_interior_style(ward_zone_id: u16, plot_size: PlotSize) -> Option<i32> {
+    // Pick the base row that would typically be used on the HousingRenovation sheet.
+    let base_style = match ward_zone_id {
+        MIST_ZONE_ID => Some(1),       // Riviera Style
+        LAVBEDS_ZONE_ID => Some(4),    // Glade Style
+        GOBLET_ZONE_ID => Some(7),     // Oasis Style
+        SHIROGANE_ZONE_ID => Some(10), // Far Eastern Style
+        EMPYREUM_ZONE_ID => Some(13),  // Highland Style
+        _ => None,
+    };
+
+    // Next select how much to add to the base style/row.
+    let size_offset = match plot_size {
+        PlotSize::Small => Some(0),
+        PlotSize::Medium => Some(1),
+        PlotSize::Large => Some(2),
+    };
+
+    // Return the actual style.
+    if let Some(base_style) = base_style
+        && let Some(size_offset) = size_offset
+    {
+        return Some(base_style + size_offset);
+    }
+
+    None
 }
 
 #[binrw]
@@ -1700,47 +1861,102 @@ impl std::fmt::Debug for QuestSpecialFlags {
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/UI/WarpInfo.cs>.
 #[binrw]
 #[brw(repr = u8)]
-#[derive(Debug, Clone, Copy, Default)]
+#[repr(u8)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    Display,
+    FromRepr,
+    Deserialize,
+    Serialize,
+    EnumIter,
+    EnumString,
+    PartialEq,
+)]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum WarpType {
     /// Instantaneously change to this position.
-    #[default]
     None = 0,
-    /// `WARP_TYPE_NORMAL` from Lua.
+    /// `WARP_TYPE_NORMAL` from Lua. Used when entering houses.
+    #[default]
     Normal = 1,
     /// Unknown, needs a better name but fades out the screen.
     Unk2 = 2,
+    /// Seen while walking through ExitRanges between zones.
     Translate = 3,
+    /// Used by the Teleport action.
     Teleport = 4,
-    Unk5 = 5,
+    /// Revived by others.
+    Revive = 5,
+    /// Unknown.
     Unk6 = 6,
+    /// Used by the Return action.
     Return = 7,
+    /// Revived by resurrection (returning to the homepoint I guess?)
     Resurrection = 8,
-    /// `WARP_TYPE_RENTAL_CHOCOBO` from Lua.
+    /// `WARP_TYPE_RENTAL_CHOCOBO` from Lua. Used by the Chocobo Porter in Limsa (and presumably other towns) where the rental begins in a different zone.
     RentalChocobo = 9,
-    /// `WARP_TYPE_CHOCOBO_TAXI` from Lua.
+    /// `WARP_TYPE_CHOCOBO_TAXI` from Lua. Used by the Chocobo Porter in Limsa (and presumably other towns) where the route begins in a different zone.
     ChocoboTaxi = 10,
+    /// Unknown.
     Unk11 = 11,
+    /// Used when entering instance content.
     EnterInstanceContent = 12,
+    /// Used when exiting instance content.
     LeaveInstanceContent = 13,
+    /// Unknown.
     Unk14 = 14,
-    /// `WARP_TYPE_TOWN_TRANSLATE` from Lua.
+    /// `WARP_TYPE_TOWN_TRANSLATE` from Lua. Used for regular aethernet shards, *and* when entering the housing zone through an aetheryte.
     TownTranslate = 15,
+    /// Unknown.
     Unk16 = 16,
+    /// Unknown.
     Login = 17,
+    /// Unknown.
     Unk18 = 18,
+    /// Unknown.
     Unk19 = 19,
+    /// Seen while teleporting to your owned estate.
     HousingTeleport = 20,
+    /// Unknown.
     Unk21 = 21,
+    /// Unknown.
     Unk22 = 22,
+    /// Unknown.
     Unk23 = 23,
+    /// Unknown.
     Unk24 = 24,
-    /// Seen during Mt Gulg, assuming it applies to all instanced content.
+    /// Seen in instanced content and for water portals in the overworld.
     Event = 25,
+    /// Seen while diving and surfacing.
     Dive = 26,
+    /// Seen while using the in-game World Transfer function from Aetherytes.
     WorldTransfer = 27,
+    /// Unknown.
     Unk28 = 28,
+    /// Unknown.
     Unk29 = 29,
+    /// Unknown.
     Unk30 = 30,
+}
+
+#[cfg(feature = "server")]
+impl mlua::IntoLua for WarpType {
+    fn into_lua(self, _: &mlua::Lua) -> mlua::Result<mlua::Value> {
+        Ok(mlua::Value::Integer(self as i64))
+    }
+}
+
+#[cfg(feature = "server")]
+impl mlua::FromLua for WarpType {
+    fn from_lua(value: mlua::Value, _: &mlua::Lua) -> mlua::Result<Self> {
+        match value {
+            mlua::Value::Integer(integer) => Ok(Self::from_repr(integer as u8).unwrap()),
+            _ => Err(mlua::Error::UserDataTypeMismatch),
+        }
+    }
 }
 
 /// Corresponds to the PublicContentType Excel sheet.

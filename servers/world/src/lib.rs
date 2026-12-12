@@ -30,7 +30,10 @@ mod custom_ipc_connection;
 pub use custom_ipc_connection::CustomIpcConnection;
 
 mod common;
-pub use common::{ClientHandle, ClientId, FromServer, MessageInfo, ServerHandle, ToServer};
+pub use common::{
+    ClientHandle, ClientId, EstateMenuKind, EstateModifyDetails, FromServer, MessageInfo,
+    ServerHandle, TerritoryTypeLocation, ToServer, WarpInfo, WarpTarget,
+};
 
 mod navmesh;
 pub use navmesh::{Navmesh, NavmeshParams, NavmeshTile};

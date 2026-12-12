@@ -9,10 +9,11 @@ use kawari::{
 };
 
 use crate::{
-    ContentEventHandler, CraftingEventHandler, FateEventHandler, FishingEventHandler, GameData,
-    GatheringEventHandler, GimmickAccessorEventHandler, GimmickBillEventHandler,
-    GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler, PlacardEventHandler,
-    ShopEventHandler, SpecialShopEventHandler, WorldDatabase, ZoneConnection,
+    BuildHouseEventHandler, ContentEventHandler, CraftingEventHandler, FateEventHandler,
+    FishingEventHandler, GameData, GatheringEventHandler, GimmickAccessorEventHandler,
+    GimmickBillEventHandler, GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler,
+    PlacardEventHandler, ShopEventHandler, SpecialShopEventHandler, TripleTriadEventHandler,
+    WorldDatabase, ZoneConnection,
 };
 
 use super::lua::LuaPlayer;
@@ -32,6 +33,26 @@ pub struct Event {
 #[allow(unused)]
 #[async_trait]
 pub trait EventHandler: std::fmt::Debug + Send + Sync {
+    async fn on_build_house(
+        &self,
+        event: &Event,
+        target_id: &ObjectTypeId,
+        player: &mut LuaPlayer,
+        connection: &mut ZoneConnection,
+        permit_item_id: u32,
+        plot_index: u32,
+        estate_name_prefix: String,
+    ) {
+    }
+    async fn on_ui_opened(
+        &self,
+        event: &Event,
+        target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        connection: &mut ZoneConnection,
+    ) {
+    }
+
     async fn on_enter_territory(&self, event: &Event, player: &mut LuaPlayer) {}
 
     async fn on_enter_trigger(&self, event: &Event, player: &mut LuaPlayer, arg: u32) {}
@@ -268,6 +289,7 @@ pub fn dispatch_event(
             // First check if we need to run a Rust-based CustomTalk. Otherwise, onward to Lua.
             match script_name.as_str() {
                 "CmnDefHousingSignboard_00135" => Some(Box::new(PlacardEventHandler::new())),
+                "CmnDefHousingBuildHouse_00149" => Some(Box::new(BuildHouseEventHandler::new())),
                 _ => {
                     let Ok(script_id) = extract_script_id(&script_name) else {
                         tracing::error!(
@@ -321,8 +343,19 @@ pub fn dispatch_event(
         HandlerType::Fate => Some(Box::new(FateEventHandler {
             fate_id: *connection.fate_motivation_npcs.get(&actor_id).unwrap(),
         })),
+        HandlerType::TripleTriad => Some(Box::new(TripleTriadEventHandler::new())),
         _ => None,
     }
+}
+
+/// Finds a script in `directory` whose name ends in the given id, like "SomeName_00111.lua".
+fn find_script_by_id(directory: &str, script_id: u32) -> Option<String> {
+    let suffix = format!("_{script_id:05}.lua");
+    std::fs::read_dir(directory)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .find(|name| name.ends_with(&suffix))
 }
 
 // Ensure that the script names we retrieve can be turned into sensible ids and folders.
@@ -335,7 +368,7 @@ mod tests {
         // First ensure it succeeded.
         match extract_script_id("CmnDefBeginnerGuide_00327") {
             Ok(id) => assert_eq!(id, 327),
-            Err(_) => assert!(false), // We don't care about the error, anything going wrong is an automatic test failure
+            Err(_) => panic!(), // We don't care about the error, anything going wrong is an automatic test failure
         }
 
         // Next, fail intentionally with a bogus string and ensure it indeed failed.
@@ -347,14 +380,4 @@ mod tests {
     fn test_folder_from_script_id() {
         assert_eq!(folder_from_script_id(327), "003");
     }
-}
-
-/// Finds a script in `directory` whose name ends in the given id, like "SomeName_00111.lua".
-fn find_script_by_id(directory: &str, script_id: u32) -> Option<String> {
-    let suffix = format!("_{script_id:05}.lua");
-    std::fs::read_dir(directory)
-        .ok()?
-        .flatten()
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .find(|name| name.ends_with(&suffix))
 }

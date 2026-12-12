@@ -2,6 +2,7 @@ use binrw::binrw;
 
 #[binrw]
 #[brw(repr = u16)]
+#[repr(u16)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ChatChannelType {
     #[default]

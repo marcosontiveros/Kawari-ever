@@ -310,6 +310,7 @@ diesel::table! {
     house_interior (house_id) {
         house_id -> BigInt,
         orchestrion_song -> Integer,
+        house_style -> Integer,
         details -> Text,
         inventory -> Text,
         storeroom -> Text,

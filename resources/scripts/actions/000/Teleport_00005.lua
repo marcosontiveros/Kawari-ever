@@ -208,7 +208,14 @@ function doHousingTeleport(player, id, which_type)
             local division_plot_index <const> = selected_estate.id.unit.apartment_division_plot_index
             local territory_id <const>, pop_range_id <const> = fetchIds(id, division_plot_index)
 
-            player:change_territory_housing_ward(territory_id, pop_range_id, ward)
+            local builder = WarpBuilder()
+            builder:with_vfx(112)
+            builder:with_type(WARP_TYPE_TOWN_TRANSLATE)
+            builder:with_visibility(PLAYER_VISIBILITY_FADE_OUT)
+            builder:with_flags(PREPARE_ZONING_FLAG_PRESERVE_COMPANION)
+            builder:to_housing_ward(territory_id, pop_range_id, ward)
+
+            player:warp(builder)
             return
         end
     end
@@ -228,7 +235,13 @@ function doAction(player, in_combo)
     if aetheryte_type ~= AETHERYTE_NORMAL then
         doHousingTeleport(player, id, aetheryte_type)
     else
-        player:warp_aetheryte(id)
+        local builder = WarpBuilder()
+        builder:with_type(WARP_TYPE_TELEPORT)
+        builder:with_visibility(PLAYER_VISIBILITY_HIDE)
+        builder:with_flags(PREPARE_ZONING_FLAG_UNK2 | PREPARE_ZONING_FLAG_PRESERVE_COMPANION)
+        builder:to_aetheryte(id)
+
+        player:warp(builder)
     end
 
     return EffectsBuilder()

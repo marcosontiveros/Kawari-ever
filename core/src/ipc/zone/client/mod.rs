@@ -32,8 +32,9 @@ mod dye_information;
 pub use dye_information::DyeInformation;
 
 use crate::ipc::zone::{
-    CWLSPermissionRank, InviteReply, InviteType, LETTER_MSG_MAX_LENGTH, LinkshellInviteResponse,
-    MAX_MAIL_ATTACHMENTS_STORAGE, OnlineStatusMask, SearchInfo, SearchUIClassJobMask,
+    CWLSPermissionRank, EstateRightsholdersEnabledFlag, HousingEstateGreeting, InviteReply,
+    InviteType, LETTER_MSG_MAX_LENGTH, LinkshellInviteResponse, MAX_MAIL_ATTACHMENTS_STORAGE,
+    OnlineStatusMask, OptionalExteriorFixtureFlag, SearchInfo, SearchUIClassJobMask,
     SearchUIGrandCompanies, SocialListUILanguages, StrategyBoard, StrategyBoardUpdate,
     WaymarkPreset,
 };
@@ -46,8 +47,9 @@ pub use super::social_list::{
 
 use super::config::Config;
 use crate::common::{
-    CHAR_NAME_MAX_LENGTH, ClientLanguage, HandlerId, HouseId, JumpState, MoveAnimationState,
-    MoveAnimationType, ObjectId, Position, read_bool_from, read_string, write_bool_as,
+    CHAR_NAME_MAX_LENGTH, ClientLanguage, HandlerId, HouseId, JumpState, LONG_COMMENT_MAX_LENGTH,
+    MoveAnimationState, MoveAnimationType, ObjectId, Position, SHORT_COMMENT_MAX_LENGTH,
+    SHORT_NAME_MAX_LENGTH, SharedEstateFlag, read_bool_from, read_string, write_bool_as,
     write_string,
 };
 use crate::opcodes::ClientZoneIpcType;
@@ -58,6 +60,7 @@ use crate::packet::IpcSegment;
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ContentFinderUserAction {
     /// Accepted the duty.
@@ -148,9 +151,12 @@ pub enum ClientZoneIpcData {
     },
     EventYieldHandler2(EventYieldHandler<2>),
     EventYieldHandler4(EventYieldHandler<4>),
+    EventYieldHandler8(EventYieldHandler<8>),
     EventYieldHandler16(EventYieldHandler<16>),
     EventYieldHandler32(EventYieldHandler<32>),
+    EventYieldHandler64(EventYieldHandler<64>),
     EventYieldHandler128(EventYieldHandler<128>),
+    EventYieldHandler255(EventYieldHandler<255>),
     StandardControlsPivot {
         /// Set to 4 when beginning to pivot.
         /// Set to 0 when pivoting ends.
@@ -158,7 +164,13 @@ pub enum ClientZoneIpcData {
         is_pivoting: u32,
     },
     EventReturnHandler2(EventReturnHandler<2>),
+    EventReturnHandler4(EventReturnHandler<4>),
     EventReturnHandler8(EventReturnHandler<8>),
+    EventReturnHandler16(EventReturnHandler<16>),
+    EventReturnHandler32(EventReturnHandler<32>),
+    EventReturnHandler64(EventReturnHandler<64>),
+    EventReturnHandler128(EventReturnHandler<128>),
+    EventReturnHandler255(EventReturnHandler<255>),
     Config(Config),
     UnkCall2 {
         unk1: [u8; 8],
@@ -263,11 +275,11 @@ pub enum ClientZoneIpcData {
         unk: [u8; 8],
     },
     SetFreeCompanyGreeting {
-        #[brw(pad_size_to = 192)]
-        #[br(count = 192)]
+        #[brw(pad_size_to = LONG_COMMENT_MAX_LENGTH)]
+        #[br(count = LONG_COMMENT_MAX_LENGTH)]
         #[br(map = read_string)]
         #[bw(map = write_string)]
-        #[brw(pad_after = 8)]
+        #[brw(pad_after = 7)]
         message: String,
     },
     SetClientLanguage {
@@ -436,10 +448,11 @@ pub enum ClientZoneIpcData {
         response: u8,
     },
     RequestMarketBoardItems {
-        #[brw(pad_before = 4)] // empty
-        sequence: u16, // probably
-        #[br(count = 130)]
-        #[brw(pad_size_to = 130)]
+        sequence1: u32,
+        sequence2: u16,
+        unk1: u16,
+        #[br(count = 128)]
+        #[brw(pad_size_to = 128)]
         unk: Vec<u8>,
     },
     CreateLocalLinkshellRequest {
@@ -655,29 +668,148 @@ pub enum ClientZoneIpcData {
     RequestRecruitingPartyCount {
         unk1: [u8; 8], // empty, as far as i've seen
     },
-    UnkMarketBoardRequest1 {
+    ReuqestMarketBoardItem {
         /// Corresponds to an item on the marketboard. Index into the Item Excel sheet.
         item_id: u32,
         unk2: u32,
     },
-    UnkMarketBoardRequest2 {
-        unk1: u32,
-        #[brw(pad_after = 3)] // unused
+    RequestMarketBoardOffers {
+        /// The index we're requesting offers from.
+        start_index: u8,
+        /// The request ID.
         request_id: u8,
+        /// Unknown purpose.
+        #[brw(pad_after = 2)] // empty
+        unk1: u32,
     },
     PerformanceNote {
         unk1: [u8; 24],
     },
     CreateFellowship {
-        #[brw(pad_size_to = 60)]
-        #[br(count = 60)]
+        #[brw(pad_size_to = SHORT_COMMENT_MAX_LENGTH)]
+        #[br(count = SHORT_COMMENT_MAX_LENGTH)]
         #[br(map = read_string)]
         #[bw(map = write_string)]
-        #[brw(pad_after = 4)] // Seems to just be padding/garbage
+        #[brw(pad_after = 3)] // Seems to just be padding/garbage
         name: String,
     },
     SearchFellowshipsJoin {
         community_id: u64,
+    },
+    BuyMarketBoardItem {
+        unk1: [u8; 16],
+        item_id: u32,
+        unk2: u32,
+        unk3: u32,
+        unk4: [u8; 12],
+    },
+    StartUIEvent {
+        /// The event handler id.
+        handler_id: HandlerId,
+        /// The event arg for the upcoming scene.
+        event_arg: u32,
+    },
+    BuildHousePreset {
+        /// Row index into the Item sheet, pointing to the desired permit to use.
+        permit_item_id: u32,
+        /// The index of the plot the client is building on.
+        plot_index: u8,
+        /// A localised prefix string sent by the client for the default name of the estate, to be used in the form {prefix}{ward_index}-{plot_index}. For example, if the client's language is German, they would send "Unterkunft", and the resulting estate name would look like "Unterkunft7-50" if they owned a private house in ward 7, plot 50.
+        #[brw(pad_size_to = 23)]
+        #[br(count = 23)]
+        #[br(map = read_string)]
+        #[bw(map = write_string)]
+        #[brw(pad_after = 4)] // Padding/garbage
+        estate_name_prefix: String,
+    },
+    SetHousingEstateGreeting(HousingEstateGreeting),
+    RequestEstateRightsholders {
+        id: HouseId,
+    },
+    UpdateEstateRightsholders {
+        id: HouseId,
+
+        #[brw(pad_after = 7)] // Garbage data
+        flags: EstateRightsholdersEnabledFlag,
+
+        main_rightsholder_content_id: u64,
+        secondary_rightsholder_first_content_id: u64,
+        secondary_rightsholder_second_content_id: u64,
+        secondary_rightsholder_third_content_id: u64,
+        /// Technically read by the client, but it's not fully valid. Should always be 0
+        unknown_rightsholder_content_id: u64,
+    },
+    UpdateSharedEstateTenantsPermissions {
+        first_tenant_content_id: u64,
+        second_tenant_content_id: u64,
+        third_tenant_content_id: u64,
+
+        #[brw(pad_after = 7)]
+        first_tenant_flags: SharedEstateFlag,
+
+        #[brw(pad_after = 7)]
+        second_tenant_flags: SharedEstateFlag,
+
+        #[brw(pad_after = 7)]
+        third_tenant_flags: SharedEstateFlag,
+    },
+    RenameEstate {
+        /// The id of the estate to be renamed.
+        house_id: HouseId,
+
+        /// The new name of the estate.
+        #[brw(pad_size_to = SHORT_NAME_MAX_LENGTH)]
+        #[br(count = SHORT_NAME_MAX_LENGTH)]
+        #[br(map = read_string)]
+        #[bw(map = write_string)]
+        #[brw(pad_after = 3)]
+        new_name: String,
+    },
+    RemodelExterior {
+        #[brw(pad_after = 7)]
+        plot_index: i8,
+
+        /// This does NOT include when you're swapping an item with another, this is strictly for removing it.
+        #[brw(pad_after = 1)]
+        remove_optional_fixture_flags: OptionalExteriorFixtureFlag,
+
+        /// Index values for both arrays:
+        /// 0 = Unknown (Unused?)
+        /// 1 = Roof
+        /// 2 = Exterior Wall
+        /// 3 = Window
+        /// 4 = Door
+        /// 5 = Roof Decoration
+        /// 6 = Exterior Wall Decoration
+        /// 7 = Placard
+        /// 8 = Fence
+
+        /// The source container to retrieve the items from. When irrelevant, it'll be ContainerType::Invalid
+        containers: [ContainerType; 9],
+
+        /// Indices into the containers. When irrelevant, it'll be -1
+        #[brw(pad_after = 2)]
+        indices: [i16; 9],
+    },
+    RemodelInterior {
+        /// Index values for both arrays:
+        /// 0 = Ground Floor - Interior Wall
+        /// 1 = Ground Floor - Flooring
+        /// 2 = Ground Floor - Ceiling Light
+        /// 3 = Second Floor - Interior Wall
+        /// 4 = Second Floor - Flooring
+        /// 5 = Second Floor - Ceiling Light
+        /// 6 = Cellarage - Interior Wall
+        /// 7 = Cellarage - Flooring
+        /// 8 = Cellarage - Ceiling Light
+        /// 9 = Options (Grand Chandelier)
+
+        /// The source container to retrieve the items from. When irrelevant, it'll be ContainerType::Invalid
+        #[brw(pad_before = 8)]
+        containers: [ContainerType; 10],
+
+        /// Indices into the containers. When irrelevant, it'll be -1
+        container_index: [i16; 10],
     },
 }
 

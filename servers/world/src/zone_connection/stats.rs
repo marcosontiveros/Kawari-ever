@@ -773,6 +773,12 @@ impl ZoneConnection {
                 base_parameters,
             ))
             .await;
+        self.handle
+            .send(ToServer::SetHomepoint(
+                self.player_data.character.actor_id,
+                self.player_data.aetheryte.homepoint,
+            ))
+            .await;
     }
 
     pub fn current_level(&self, game_data: &GameData) -> u16 {
@@ -1008,11 +1014,13 @@ mod tests {
     // RDM lv 52 as of 7.56h1
     #[test]
     fn test_jolt_cast_time() {
-        let mut stat = BaseParameters::default();
-        stat.level_modifier = 392;
-        stat.base_speed = 344;
-        stat.spell_speed = 385;
-        stat.haste = 100;
+        let stat = BaseParameters {
+            level_modifier: 392,
+            base_speed: 344,
+            spell_speed: 385,
+            haste: 100,
+            ..Default::default()
+        };
 
         // 1.97 seconds
         assert_eq!(
@@ -1024,11 +1032,13 @@ mod tests {
     // THM lv 31 as of 7.56h1
     #[test]
     fn test_blizzard_cast_time() {
-        let mut stat = BaseParameters::default();
-        stat.level_modifier = 181;
-        stat.base_speed = 181;
-        stat.spell_speed = 181;
-        stat.haste = 100;
+        let stat = BaseParameters {
+            level_modifier: 181,
+            base_speed: 181,
+            spell_speed: 181,
+            haste: 100,
+            ..Default::default()
+        };
 
         // 1.97 seconds
         assert_eq!(

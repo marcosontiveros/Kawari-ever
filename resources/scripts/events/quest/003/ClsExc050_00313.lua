@@ -189,7 +189,11 @@ local function try_complete(results, player)
     player:finish_event()
 end
 
-function onYield(scene, id, results, player)
+-- The client answers these scenes with what Kawari used to read as a yield (opcode 453). Upstream
+-- fixed that opcode: it is the scene returning, so they come through onReturn now. Both lead here.
+ANSWER_SCENES = { [0] = true, [33] = true, [42] = true }
+
+local function onAnswer(scene, results, player)
     if scene == 0 and results[1] == 1 then
         player:play_scene(1, HIDE_HOTBAR, {})
         return
@@ -207,7 +211,16 @@ function onYield(scene, id, results, player)
     player:finish_event()
 end
 
+function onYield(scene, id, results, player)
+    onAnswer(scene, results, player)
+end
+
 function onReturn(scene, results, player)
+    if ANSWER_SCENES[scene] then
+        onAnswer(scene, results, player)
+        return
+    end
+
     local sequence = player:get_quest_sequence(EVENT_ID)
 
     if scene == 1 then

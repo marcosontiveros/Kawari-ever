@@ -13,7 +13,7 @@ use crate::{
     InstanceQuery, StatusEffects,
     lua::LuaTask,
     server::Party,
-    zone_connection::{BaseParameters, OldLocation, TeleportQuery},
+    zone_connection::{BaseParameters, TeleportQuery},
 };
 use kawari::{
     common::{
@@ -29,9 +29,10 @@ use kawari::{
             ActionRequest, ActorControlCategory, CWLSLeaveReason, CWLSPermissionRank,
             ClientTrigger, Conditions, Config, CrossworldLinkshellInvite, DutyFinderSetting,
             InviteReply, InviteType, OnlineStatus, PartyMemberEntry, PartyMemberPositions,
-            PartyUpdateStatus, ReadyCheckReply, ServerZoneIpcSegment, SpawnNpc, SpawnObject,
-            SpawnPlayer, SpawnTreasure, StrategyBoard, StrategyBoardUpdate, WaymarkPlacementMode,
-            WaymarkPosition, WaymarkPreset, ZoneDiceRollResult,
+            PartyUpdateStatus, PlayerVisibility, PrepareZoningFlag, ReadyCheckReply,
+            ServerZoneIpcSegment, SpawnNpc, SpawnObject, SpawnPlayer, SpawnTreasure, StrategyBoard,
+            StrategyBoardUpdate, UpdateHouse, WaymarkPlacementMode, WaymarkPosition, WaymarkPreset,
+            ZoneDiceRollResult,
         },
     },
 };
@@ -314,10 +315,6 @@ pub enum ToServer {
     ClientTrigger(ClientId, ObjectId, ClientTrigger),
     /// The connection loaded into a zone.
     ZoneLoaded(ClientId, ObjectId, SpawnPlayer),
-    /// The connection wants to enter a new zone.
-    ChangeZone(ObjectId, u16, Option<Position>, Option<f32>, WarpType, u16),
-    /// The player walks through a zone change line or passes through an underwater portal (e.g. in Ruby Sea).
-    EnterZoneJump(ObjectId, u32, WarpType, u16),
     /// The connection disconnected.
     Disconnected(ClientId, ObjectId),
     /// Request to perform an action
@@ -337,7 +334,7 @@ pub enum ToServer {
     /// The player loses an effect.
     LoseEffect(ClientId, ObjectId, u16, u16, ObjectId),
     /// Warp with the specified id.
-    Warp(ObjectId, u32),
+    Warp(ObjectId, WarpInfo, Option<InstanceQuery>),
     /// Ready to spawn the player (this happens during initrequest)
     ReadySpawnPlayer(
         ClientId,
@@ -354,8 +351,6 @@ pub enum ToServer {
     ActorSummonsMinion(ObjectId, u32),
     /// We need to despawn a player's minion, and tell other clients
     ActorDespawnsMinion(ObjectId),
-    /// Move the player's actor to the specified pop range.
-    MoveToPopRange(ObjectId, u32, bool),
     /// The connection sent a direct message to another client. This needs the sender's actor id too for purposes of `send_ipc_from`.
     TellMessageSent(ObjectId, ObjectId, TellMessage),
     /// The client invited another player to join their party, friend list, or free company.
@@ -403,8 +398,6 @@ pub enum ToServer {
     PartyMemberReturned(ObjectId, i32, u64),
     /// The client is requesting to join the following content.
     JoinContent(ObjectId, u16, DutyFinderSetting),
-    /// The c lient is requesting to leave their current content, the connection is in charge of keeping track of the old position.
-    LeaveContent(ClientId, ObjectId, OldLocation),
     /// Update the global server state of the client's conditions.
     UpdateConditions(ObjectId, Conditions),
     /// (Temporary) Signal to the server to kill this actor.
@@ -435,8 +428,6 @@ pub enum ToServer {
     Fish(ClientId, ObjectId),
     /// Calls back the client's current event once its EventAction (interaction bar) finishes.
     EventActionTimer(ClientId, ObjectId, std::time::Duration),
-    /// Warp to a specified pop range in a new territory.
-    WarpPopRange(ObjectId, u16, u32),
     /// Request the global server state to reload its Lua state.
     ReloadScripts,
     /// The client dismounted.
@@ -511,12 +502,12 @@ pub enum ToServer {
     ReloadFestivals,
     /// For the SpawnBatteNpc custom IPC.
     SpawnBattleNpc(u32),
-    /// Warp to a specified pop range in the housing ward.
-    WarpHousingWard(ObjectId, u16, u32, u16),
     /// Forcefully change the weather for this player's instance.
     ChangeWeather(ObjectId, u8),
-    /// Warp to a house.
-    WarpHouse(ObjectId, HouseId),
+    /// Give this player's homepoint to the server.
+    SetHomepoint(ObjectId, i32),
+    /// The client updated their housing exterior and people in the ward need to know about it.
+    UpdateHouseExterior(ObjectId, UpdateHouse),
 }
 
 #[derive(Clone, Debug)]
@@ -590,4 +581,80 @@ pub fn roll_die(num_sides: u16) -> (u16, u16) {
     let roll_result = fastrand::u16(1..sides_clamped + 1); // +1 since this range is exclusive, and we *do* allow the maximum value to be rolled.
 
     (sides_result, roll_result)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TerritoryTypeLocation {
+    PositionRotation {
+        position: Option<Position>,
+        rotation: Option<f32>,
+    },
+    PopRange(u32),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum WarpTarget {
+    /// Invalid and should be ignored.
+    #[default]
+    None,
+    /// Teleport to this Aetheryte.
+    Aetheryte(u32),
+    /// Teleport to this housing ward.
+    HousingWard {
+        territory_type_id: u16,
+        pop_range_id: u32,
+        ward: u16,
+    },
+    /// Teleport to a Warp.
+    Warp(u32),
+    /// Generic location.
+    TerritoryType {
+        territory_type_id: u16,
+        location: TerritoryTypeLocation,
+    },
+    /// A house.
+    House(HouseId),
+    /// An exit box.
+    ExitBox(u32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WarpInfo {
+    pub target: WarpTarget,
+    pub vfx_id: u16,
+    pub loading_screen_vfx_id: u16,
+    pub warp_type: WarpType,
+    pub player_visibility: PlayerVisibility,
+    pub fade_out_length: u8,
+    pub flags: PrepareZoningFlag,
+}
+
+impl Default for WarpInfo {
+    fn default() -> Self {
+        Self {
+            target: Default::default(),
+            vfx_id: Default::default(),
+            loading_screen_vfx_id: Default::default(),
+            warp_type: Default::default(),
+            player_visibility: Default::default(),
+            fade_out_length: 1,
+            flags: Default::default(),
+        }
+    }
+}
+
+/// Kawari-internal type used to determine which housing menu we need to show. Some menus require server-side intervention to open.
+#[derive(Debug)]
+pub enum EstateMenuKind {
+    Name,
+    Greeting,
+}
+
+/// Kawari-internal type used to modify a housing estate's details in a common function.
+#[derive(Default, Clone, Debug)]
+pub struct EstateModifyDetails {
+    pub name: Option<String>,
+    pub greeting: Option<String>,
+    pub light_level: Option<(u32, bool)>,
+    pub lock_status: Option<bool>,
 }

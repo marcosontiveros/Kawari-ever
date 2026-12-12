@@ -336,7 +336,7 @@ Enable packet obsfucation. There's literally no reason to do this!
 
 ```yaml
 world:
-  enable_packet_compression: false
+  enable_packet_obsfucation: false
 ```
 
 ### `enable_packet_compression`
