@@ -45,8 +45,15 @@ impl WorldDatabase {
     /// before such a change never gets the new columns. Add them here if they're missing.
     fn add_missing_columns(connection: &mut SqliteConnection) {
         // (table, column, definition)
-        const COLUMNS: &[(&str, &str, &str)] =
-            &[("volatile", "query", "TEXT NOT NULL DEFAULT '\"Public\"'")];
+        const COLUMNS: &[(&str, &str, &str)] = &[
+            ("volatile", "query", "TEXT NOT NULL DEFAULT '\"Public\"'"),
+            // Added upstream on December 6, 2026 (house interiors)
+            (
+                "house_interior",
+                "house_style",
+                "INTEGER NOT NULL DEFAULT 0",
+            ),
+        ];
 
         #[derive(QueryableByName)]
         struct ColumnInfo {
@@ -59,7 +66,8 @@ impl WorldDatabase {
                 diesel::sql_query(format!("PRAGMA table_info(`{table}`)"))
                     .load(connection)
                     .unwrap_or_default();
-            if existing.iter().any(|x| x.name == *column) {
+            // An empty list means the table doesn't exist (yet), so there's nothing to fix
+            if existing.is_empty() || existing.iter().any(|x| x.name == *column) {
                 continue;
             }
 
