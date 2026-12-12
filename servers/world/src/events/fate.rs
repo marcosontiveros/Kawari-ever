@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kawari::{common::ObjectTypeId, ipc::zone::SceneFlags};
 
-use crate::{Event, EventHandler, lua::LuaPlayer};
+use crate::{Event, EventHandler, ZoneConnection, lua::LuaPlayer};
 
 /// For FATE motivation NPCs.
 #[derive(Debug)]
@@ -11,7 +11,13 @@ pub struct FateEventHandler {
 
 #[async_trait]
 impl EventHandler for FateEventHandler {
-    async fn on_talk(&self, _event: &Event, _target_id: ObjectTypeId, player: &mut LuaPlayer) {
+    async fn on_talk(
+        &self,
+        _event: &Event,
+        _target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
         player.play_scene(
             3,
             SceneFlags::NO_DEFAULT_CAMERA | SceneFlags::HIDE_HOTBAR,

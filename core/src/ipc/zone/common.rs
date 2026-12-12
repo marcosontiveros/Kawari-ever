@@ -2,6 +2,11 @@ use binrw::binrw;
 use bitflags::bitflags;
 use strum_macros::FromRepr;
 
+#[cfg(feature = "server")]
+use serde_derive::{Deserialize, Serialize};
+
+use crate::common::{HouseId, LONG_COMMENT_MAX_LENGTH, read_string, write_string};
+
 #[binrw]
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StrategyBoard {
@@ -23,6 +28,7 @@ pub struct StrategyBoardUpdate {
 /// Represents circle/Fellowship activity tags that players set for Fellowships they've created, or tags that can be used to search for Fellowships to join.
 #[binrw]
 #[brw(repr = u16)]
+#[repr(u16)]
 #[derive(Clone, Debug, Default)]
 pub enum FellowshipActivityTag {
     #[default]
@@ -53,8 +59,10 @@ pub enum FellowshipActivityTag {
 
 /// Represents housing appeal tags that players can set for their owned housing.
 #[binrw]
+#[repr(u8)]
 #[brw(repr = u8)]
-#[derive(Clone, Debug, Default, FromRepr)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, FromRepr)]
+#[cfg_attr(feature = "server", derive(Deserialize, Serialize))]
 pub enum HousingAppealTag {
     #[default]
     None = 0,
@@ -103,6 +111,7 @@ pub enum PlotSize {
 /// FCFS hasn't been used since the addition of Empyreum in 6.0.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PurchaseType {
     #[default]
@@ -117,6 +126,7 @@ pub enum PurchaseType {
 /// Represents the allowed type of tenant for a specific plot or entire ward.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TenantType {
     #[default]
@@ -130,6 +140,7 @@ pub enum TenantType {
 /// Represents the type of bid the player made on a specific plot during the *current* lottery cycle.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlotLottoBidType {
     #[default]
@@ -143,6 +154,7 @@ pub enum PlotLottoBidType {
 /// Represents the result of the bid the player placed on a specific plot during the *current* lottery cycle.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlotLottoResult {
     #[default]
@@ -161,6 +173,7 @@ pub enum PlotLottoResult {
 /// Represents the availability of a specific plot during the *current* lottery cycle.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AvailabilityType {
     /// Plot does not participate in current lottery cycle.
@@ -174,21 +187,55 @@ pub enum AvailabilityType {
     InResultsPeriod = 2,
 }
 
+/// Contains the greeting text for a specific occupied plot.
 #[binrw]
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub struct HousingFlags(u8);
+#[derive(Debug, Default, Clone)]
+pub struct HousingEstateGreeting {
+    pub id: HouseId,
+
+    #[brw(pad_size_to = LONG_COMMENT_MAX_LENGTH)]
+    #[br(count = LONG_COMMENT_MAX_LENGTH)]
+    #[br(map = read_string)]
+    #[bw(map = write_string)]
+    #[brw(pad_after = 7)]
+    pub greeting: String,
+}
+
+#[binrw]
+#[derive(Clone, Copy, Eq, PartialEq, Default)]
+pub struct EstateRightsholdersEnabledFlag(u8);
 
 bitflags! {
-    impl HousingFlags: u8 {
-        const PLOT_OWNED = 1 << 0;
-        const VISITORS_ALLOWED = 1 << 1;
-        const HAS_SEARCH_COMMENT = 1 << 2;
-        const HOUSE_BUILT = 1 << 3;
-        const OWNED_BY_FC = 1 << 4;
+    impl EstateRightsholdersEnabledFlag : u8 {
+        const MAIN_RIGHTSHOLDER = 0x1;
+        const SECONDARY_RIGHTSHOLDER_FIRST = 0x2;
+        const SECONDARY_RIGHTSHOLDER_SECOND = 0x4;
+        const SECONDARY_RIGHTSHOLDER_THIRD = 0x8;
+        /// Always enabled.
+        const UNKOWN_RIGHTSHOLDER = 0x10;
     }
 }
 
-impl std::fmt::Debug for HousingFlags {
+impl std::fmt::Debug for EstateRightsholdersEnabledFlag {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        bitflags::parser::to_writer(self, f)
+    }
+}
+
+#[binrw]
+#[derive(Clone, Copy, Eq, PartialEq, Default)]
+pub struct OptionalExteriorFixtureFlag(u8);
+
+bitflags! {
+    impl OptionalExteriorFixtureFlag : u8 {
+        const ROOF_DECORATION = 0x1;
+        const EXTERIOR_WALL_DECORATION = 0x2;
+        const PLACARD = 0x4;
+        const FENCE = 0x8;
+    }
+}
+
+impl std::fmt::Debug for OptionalExteriorFixtureFlag {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         bitflags::parser::to_writer(self, f)
     }

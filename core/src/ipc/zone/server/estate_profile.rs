@@ -5,7 +5,22 @@ use crate::{
     ipc::zone::{HousingAppealTag, PlotSize},
 };
 
-/// Represents an occupied housing plot
+/// The icon to be displayed by the EstateProfile.
+#[binrw]
+#[brw(repr = u8)]
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default)]
+pub enum EstateProfileIcon {
+    /// Yellow house icon. No visitors are allowed.
+    #[default]
+    NoVisitors = 0,
+    /// Blue house icon. Visitors are permitted.
+    VisitorsAllowed = 1,
+    /// The plot is claimed, but no estate has been built yet.
+    EstateNotBuilt = 2,
+}
+
+/// Represents an occupied housing plot.
 #[binrw]
 #[derive(Debug, Default, Clone)]
 pub struct EstateProfile {
@@ -16,10 +31,10 @@ pub struct EstateProfile {
 
     pub unk1: u32,
 
-    /// This seems to represent the icon on the ward map
-    /// (Yellow house) No visitors = 0, (Blue house) Visitors allowed = 1, (Mallet) Plot claimed, no estate built = 2
-    pub house_icon: u8,
+    /// This represents the icon on the ward map.
+    pub house_icon: EstateProfileIcon,
 
+    /// The size of the plot.
     pub house_size: PlotSize,
 
     /// The type of estate.
@@ -33,6 +48,7 @@ pub struct EstateProfile {
 
     pub unk3: u16,
 
+    /// Contains the estate's short message/greeting.
     #[brw(pad_size_to = 193)]
     #[br(count = 193)]
     #[br(map = read_string)]
@@ -55,5 +71,6 @@ pub struct EstateProfile {
 
     pub unk4: u8,
 
+    /// The estate's housing appeal tags/points of interest.
     pub tags: [HousingAppealTag; 3],
 }

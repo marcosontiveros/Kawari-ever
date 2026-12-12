@@ -7,13 +7,17 @@ use physis::race::{Gender, Race, Tribe};
 use strum::IntoEnumIterator;
 
 use crate::{
-    GameData,
+    GameData, WorldDatabase,
     inventory::{CrystalKind, CurrencyKind},
+    lua::WarpBuilder,
 };
 use kawari::{
-    common::{HandlerType, TerritoryIntendedUse, WORLD_NAME},
+    common::{HandlerType, TerritoryIntendedUse, WORLD_NAME, WarpType, internal_housing_row},
     config::get_config,
-    ipc::zone::{Condition, DamageType, EventType, GameMasterRank, SceneFlags, ServerNoticeFlags},
+    ipc::zone::{
+        Condition, DamageType, EventType, GameMasterRank, PlayerVisibility, PrepareZoningFlag,
+        SceneFlags, ServerNoticeFlags,
+    },
 };
 
 use super::EffectsBuilder;
@@ -33,7 +37,7 @@ impl KawariLua {
 
         Self::register_flags::<ServerNoticeFlags>(&mut lua, "SERVER_NOTICE");
         Self::register_enum::<GameMasterRank>(&mut lua, "GM_RANK");
-        Self::register_flags::<SceneFlags>(&mut lua, ""); // TODO: might want to prefix these at some point
+        Self::register_flags::<SceneFlags>(&mut lua, "");
         Self::register_enum::<EventType>(&mut lua, "EVENT_TYPE");
         Self::register_enum::<HandlerType>(&mut lua, "HANDLER_TYPE");
         Self::register_enum::<CurrencyKind>(&mut lua, "CURRENCY");
@@ -41,6 +45,9 @@ impl KawariLua {
         Self::register_enum::<DamageType>(&mut lua, "DAMAGE_TYPE");
         Self::register_enum::<Condition>(&mut lua, "CONDITION");
         Self::register_enum::<TerritoryIntendedUse>(&mut lua, "TERRITORY_INTENDED_USE");
+        Self::register_enum::<WarpType>(&mut lua, "WARP_TYPE");
+        Self::register_enum::<PlayerVisibility>(&mut lua, "PLAYER_VISIBILITY");
+        Self::register_flags::<PrepareZoningFlag>(&mut lua, "PREPARE_ZONING_FLAG");
 
         // Needed by some GM commands and events
         let race_func = lua
@@ -70,6 +77,13 @@ impl KawariLua {
             .unwrap();
         lua.globals().set("gender_from_repr", gender_func).unwrap();
 
+        let internal_housing_row_func = lua
+            .create_function(|_, id: u16| Ok(internal_housing_row(id)))
+            .unwrap();
+        lua.globals()
+            .set("internal_housing_row", internal_housing_row_func)
+            .unwrap();
+
         // Not needed for tests
         if !cfg!(test) {
             let config = get_config();
@@ -85,11 +99,29 @@ impl KawariLua {
                 .unwrap();
         }
 
+        let effectsbuilder_constructor = lua
+            .create_function(|_, ()| Ok(EffectsBuilder::default()))
+            .unwrap();
+        lua.globals()
+            .set("EffectsBuilder", effectsbuilder_constructor)
+            .unwrap();
+
+        let warpbuilder_constructor = lua
+            .create_function(|_, ()| Ok(WarpBuilder::default()))
+            .unwrap();
+        lua.globals()
+            .set("WarpBuilder", warpbuilder_constructor)
+            .unwrap();
+
         Self(lua)
     }
 
     /// Runs `Init.lua` and sets up other globals like `GAME_DATA`.
-    pub fn init(&mut self, game_data: Arc<Mutex<GameData>>) -> mlua::Result<()> {
+    pub fn init(
+        &mut self,
+        game_data: Arc<Mutex<GameData>>,
+        database: Arc<Mutex<WorldDatabase>>,
+    ) -> mlua::Result<()> {
         let lua = &mut self.0;
 
         let register_action_func =
@@ -186,12 +218,8 @@ impl KawariLua {
             .set("getLoginMessage", get_login_message_func)?;
         lua.globals().set("runAction", run_action_func)?;
 
-        let effectsbuilder_constructor =
-            lua.create_function(|_, ()| Ok(EffectsBuilder::default()))?;
-        lua.globals()
-            .set("EffectsBuilder", effectsbuilder_constructor)?;
-
         lua.globals().set("GAME_DATA", game_data.clone())?;
+        lua.globals().set("DATABASE", database.clone())?;
 
         let file_name = get_config().filesystem.locate_script_file("Init.lua");
         lua.load(std::fs::read(&file_name).expect("Failed to locate scripts directory!"))

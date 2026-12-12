@@ -424,7 +424,7 @@ impl LoginDatabase {
 mod tests {
     use super::*;
 
-    const SERVICE_NAME: &'static str = "Unit Test";
+    const SERVICE_NAME: &str = "Unit Test";
 
     #[test]
     fn test_login() {

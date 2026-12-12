@@ -274,11 +274,7 @@ where
 
     #[cfg(test)]
     fn new(header: Header, data: Data) -> Self {
-        Self {
-            header,
-            data,
-            ..Default::default()
-        }
+        Self { header, data }
     }
 }
 

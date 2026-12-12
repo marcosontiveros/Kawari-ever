@@ -4,13 +4,31 @@ use std::{collections::HashMap, io::Cursor, time::Duration};
 
 use binrw::{BinRead, BinReaderExt, BinWrite, binrw};
 use bitflags::bitflags;
+
+#[cfg(feature = "server")]
+use mlua::{UserData, UserDataFields, UserDataMethods};
+
 use serde_derive::{Deserialize, Serialize};
 use strum_macros::{Display, EnumIter, EnumString, FromRepr};
 
-use crate::{festivals::festival_name, ipc::zone::DutyFinderSetting, opcodes::ClientZoneIpcType};
+use crate::{
+    festivals::festival_name,
+    ipc::zone::{DutyFinderSetting, PlotSize},
+    opcodes::ClientZoneIpcType,
+};
+
+// The MAX_LENGTH constants below all are +1 in size to account for the null terminator.
+/// Maximum length of several things the player can name (e.g., their chocobo, linkshells, housing estates, etc.).
+pub const SHORT_NAME_MAX_LENGTH: usize = 21;
 
 /// Maxmimum length of a character's name.
 pub const CHAR_NAME_MAX_LENGTH: usize = 32;
+
+/// Maximum length of various text fields used for "short" comments (e.g, mail previews, player search comments, etc.).
+pub const SHORT_COMMENT_MAX_LENGTH: usize = 61;
+
+/// Maximum length of various text fields used for "long" comments (e.g, estate greetings, party finder descriptions, etc.).
+pub const LONG_COMMENT_MAX_LENGTH: usize = 193;
 
 /// Maximum length of most (all?) chat messages.
 pub const MESSAGE_MAX_LENGTH: usize = 1024;
@@ -24,14 +42,6 @@ pub const MAX_SPAWNED_OBJECTS: usize = 40;
 
 /// The maximum durability of an item.
 pub const ITEM_CONDITION_MAX: u16 = 30000;
-
-/// The server's acknowledgement of a shop item being purchased.
-pub const INVENTORY_ACTION_ACK_SHOP: u8 = 6;
-
-/// The server's acknowledgement of the client modifying their inventory.
-/// In the past, many more values were used according to Sapphire:
-/// <https://github.com/SapphireServer/Sapphire/blob/044bff026c01b4cc3a37cbc9b0881fadca3fc477/src/common/Common.h#L83>
-pub const INVENTORY_ACTION_ACK_GENERAL: u8 = 7;
 
 /// EObj IDs for entrance circle event objects.
 pub const ENTRANCE_CIRCLE_IDS: [u32; 3] = [
@@ -65,6 +75,51 @@ pub const MAXIMUM_RESTED_EXP: i32 = 604800;
 /// Number of seconds betwee auto attacks. No idea how close this is to retail.
 pub const AUTO_ATTACK_RATE: i64 = 3;
 
+/// Maximum distance (in yalms) for melee auto-attacks. Retail uses 3 yalms from the edge of the target's
+/// hitbox, but we don't know hitbox sizes yet so this includes some leeway for them.
+pub const MELEE_AUTO_ATTACK_RANGE: f32 = 4.0;
+
+/// Maximum distance (in yalms) for ranged (and caster) auto-attacks.
+pub const RANGED_AUTO_ATTACK_RANGE: f32 = 25.0;
+
+/// ClassJob ids that auto-attack in melee range. Everything else is considered ranged.
+pub const MELEE_CLASSJOBS: [u8; 15] = [
+    1,  // Gladiator
+    2,  // Pugilist
+    3,  // Marauder
+    4,  // Lancer
+    19, // Paladin
+    20, // Monk
+    21, // Warrior
+    22, // Dragoon
+    29, // Rogue
+    30, // Ninja
+    32, // Dark Knight
+    34, // Samurai
+    37, // Gunbreaker
+    39, // Reaper
+    41, // Viper
+];
+
+/// Returns the auto-attack range for this ClassJob.
+pub fn auto_attack_range(classjob_id: u8) -> f32 {
+    if MELEE_CLASSJOBS.contains(&classjob_id) {
+        MELEE_AUTO_ATTACK_RANGE
+    } else {
+        RANGED_AUTO_ATTACK_RANGE
+    }
+}
+
+/// Whether an actor at `from` with `rotation` is facing `to`, within a 180 degree arc in front of it.
+pub fn is_facing(from: glam::Vec3A, rotation: f32, to: glam::Vec3A) -> bool {
+    let forward = glam::Vec2::new(rotation.sin(), rotation.cos());
+    let to_target = glam::Vec2::new(to.x - from.x, to.z - from.z);
+    if to_target.length_squared() < f32::EPSILON {
+        return true;
+    }
+    forward.dot(to_target.normalize()) >= 0.0
+}
+
 /// Used to check whether the striking dummy NPC should be invincible.
 pub const STRIKING_DUMMY_NAME_ID: u32 = 541;
 
@@ -90,11 +145,19 @@ pub const MAXIMUM_FATES: usize = 5;
 /// How long until a normal mob respawns.
 pub const MOB_RESPAWN_TIME: Duration = Duration::from_mins(2);
 
+/// Enemies further than this from every player (ignoring height) sleep, like retail: they don't wander,
+/// pathfind or play their timeline, so big zones don't overload the server. It's the client's normal
+/// view distance, so every enemy a player can see stays awake.
+pub const MOB_ACTIVE_RANGE: f32 = 100.0;
+
 /// How long until a normal mob decides to move to a new location.
 pub const MOB_WANDER_TIME: Duration = Duration::from_secs(10);
 
 /// How many Shared FATEs are shown on each page.
 pub const TAB_SHARED_FATE_COUNT: usize = 6;
+
+/// From the LVD_duel_01 layer in Wolves Den Pier
+pub const DUEL_RANGE: u32 = 6445254;
 
 /// Whether normal mobs should respawn for this zone.
 pub fn should_respawn_mobs(intended_use: TerritoryIntendedUse) -> bool {
@@ -106,6 +169,7 @@ pub fn should_respawn_mobs(intended_use: TerritoryIntendedUse) -> bool {
 
 #[binrw]
 #[brw(repr(u32))]
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum DistanceRange {
     Normal = 0x0,
@@ -215,6 +279,7 @@ impl std::fmt::Debug for MoveAnimationType {
 /// The client sends this to inform the server about its player's current state when moving around.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MoveAnimationState {
     #[default]
@@ -233,6 +298,7 @@ pub enum MoveAnimationState {
 /// The client sends this to inform the server about its player's current state when jumping.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum JumpState {
     /// The player is descending back to the ground, or isn't jumping at all.
@@ -600,6 +666,7 @@ impl diesel::deserialize::FromSql<diesel::sql_types::Integer, diesel::sqlite::Sq
 // NOTE: When adding a new container type, make sure to add it to InventoryIterator!
 #[binrw]
 #[brw(repr = u16)]
+#[repr(u16)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Display, Deserialize, Serialize)]
 pub enum ContainerType {
     #[default]
@@ -724,7 +791,7 @@ impl ContainerType {
 #[brw(repr = u32)]
 #[repr(u32)]
 pub enum ItemOperationKind {
-    /// The operation opcode/type when the server wants the client to create a storage. Seen during login to create the HandIn storage.
+    /// When the server wants the client to create a storage. Seen during login to create the HandIn storage.
     CreateStorage = ClientZoneIpcType::get_opcode(&ClientZoneIpcType::ItemOperation) as u32 + 1,
     /// Dummy placeholder.
     Unk1,
@@ -732,22 +799,21 @@ pub enum ItemOperationKind {
     Unk2,
     /// Dummy placeholder.
     Unk3,
-    /// The operation opcode/type when an item is created in the inventory. Seen during currency shop transactions, and likely elsewhere.
+    /// When an item is created in the inventory. Seen during currency shop transactions, and likely elsewhere.
     Create,
-    /// The operation opcode/type when updating the inventory. Seen during all shop transactions when updating currency, and elsewhere.
+    /// When updating the inventory. Seen during all shop transactions when updating currency, and elsewhere.
     Update,
-    /// The operation opcode/type when discarding an item from the inventory. Seen when discarding an item from the inventory, and during gilshop sell transactions.
+    /// When discarding an item from the inventory. Seen when discarding an item from the inventory, and during gilshop sell transactions.
     Discard,
     #[default]
-    /// The operation opcode/type when moving an item to an emtpy slot in the inventory.
+    /// When moving an item to an emtpy slot in the inventory.
     Move,
-    /// The operation opcode/type when moving an item to a slot occupied by another in the inventory.
+    /// When moving an item to a slot occupied by another in the inventory.
     Exchange,
-    /// The operation opcode/type when splitting stacks of identical items.
+    /// When splitting stacks of identical items.
     SplitStack,
-    /// Seen during trading. TODO: probably wrong
-    UnkTrading1,
-    /// The operation opcode/type when combining stacks of identical items.
+    Unk4,
+    /// When combining stacks of identical items.
     CombineStack,
     Unk5,
     Unk6,
@@ -755,14 +821,13 @@ pub enum ItemOperationKind {
     Unk8,
     Unk9,
     Unk10,
-    /// The operation opcode/type when the server wants the client to equip the mannequin (character sheet/try on preview model?). Seen during login and probably elsewhere.
+    /// When the server wants the client to equip the mannequin (character sheet/try on preview model?). Seen during login and probably elsewhere.
     EquipMannequin,
-    /// Seen while discarding. TODO: probably wrong
-    UnkDiscard = 0x90,
-    /// Seen during trading. TODO: probably wrong
-    UnkTrading2 = 256,
-    /// Seen while equipping gearsets. TODO: probably wrong
-    UnkGearSetEquipped = 567,
+    /// Seen while equipping gearsets.
+    EquipGearset,
+    /// Seen while selling to a shop.
+    // TODO: see if this offset is correct with the next patch!
+    UnkShop = ClientZoneIpcType::get_opcode(&ClientZoneIpcType::ItemOperation) as u32 + 119,
 }
 
 /// Useful pre-defined log messages. Feel free to add any ones we need. Index into the LogMessage Excel sheet.
@@ -776,6 +841,8 @@ pub enum LogMessageType {
     UnableToAcceptAttachmentInventoryFull = 379,
     /// "Unable to accept linkshell invite."
     UnableToAcceptLSInvite = 477,
+    /// "The \[item\] is added to your inventory."
+    ItemAddedToInventory = 789,
     /// "\[Something\] line \[something else\]."
     FishingCastLine = 1110,
     /// "Nothing bites. The bait you are using may not be suited to this location."
@@ -786,12 +853,32 @@ pub enum LogMessageType {
     ItemSold = 1688,
     /// "You buy back \[item\] for \[amount\] gil."
     ItemBoughtBack = 1689,
+    /// "An unexpected error has occurred."
+    UnexpectedErrorOccurred = 1993,
     /// "\[Location\] will be sealed off in \[time\]!"
     BossRoomSealing = 2012,
     /// "\[Location\] is sealed off!"
     BossRoomSealed = 2013,
     /// "\[Location\] is no longer sealed!"
     BossRoomUnsealed = 2014,
+    /// "Duels permitted in current area."
+    DuelsPermittedInCurrentArea = 2692,
+    /// "Duels not permitted in current area."
+    DuelsNotPermittedInCurrentArea = 2693,
+    /// "Unable to complete transaction. This land has already been purchased."
+    PlotAlreadyPurchased = 3312,
+    /// "Unable to complete transaction. Insufficient gil."
+    PlotBidInsufficientGil = 3314,
+    /// "You purchase the deed to plot <param 3>, ward <param 2>, PlaceName <param 1>."
+    PersonalPlotPurchased = 3350,
+    /// "You change the estate name to <string>."
+    EstateNameChanged = 3380,
+    /// "Greeting updated.", used when updating an estate's greeting message.
+    GreetingUpdated = 3381,
+    /// "Unable to execute command. You are not authorized to purchase land."
+    NotAuthorizedToPurchasePlot = 3392,
+    /// "This plot of land is not yet reay for purchase."
+    PlotNotReadyForPurchase = 3499,
     /// "Unable to add new members. Cross-world linkshell roster is full."
     CWLSIsFull = 9259,
     /// "Unable to invite to cross-world linkshell."
@@ -1109,7 +1196,7 @@ impl std::fmt::Debug for DutyOption {
 /// Used for housing.
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/HousingManager.cs>
 #[binrw]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HouseUnit {
     #[br(temp)]
     #[bw(calc = *apartment_division_plot_index | if *apartment_flag { 0x80 } else { 0 })]
@@ -1125,10 +1212,20 @@ pub struct HouseUnit {
     pub apartment_flag: bool,
 }
 
+#[cfg(feature = "server")]
+impl UserData for HouseUnit {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("apartment_division_plot_index", |_, this| {
+            Ok(this.apartment_division_plot_index)
+        });
+        fields.add_field_method_get("apartment_flag", |_, this| Ok(this.apartment_flag));
+    }
+}
+
 /// Used for housing.
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/HousingManager.cs>
 #[binrw]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HouseId {
     /// The unit of this housing.
     pub unit: HouseUnit,
@@ -1149,6 +1246,77 @@ pub struct HouseId {
     pub territory_type_id: u16,
     /// Index into the World Excel sheet.
     pub world_id: u16,
+}
+
+#[cfg(feature = "server")]
+impl HouseId {
+    /// Convenience helper that returns a HouseId representing an estate (not an apartment) from its constituent parts.
+    pub fn from_plot_ids(
+        territory_type_id: u16,
+        ward_index: u8,
+        apartment_division_plot_index: u8,
+        world_id: u16,
+    ) -> Self {
+        Self {
+            unit: HouseUnit {
+                apartment_division_plot_index,
+                apartment_flag: false,
+            },
+            ward_index,
+            world_id,
+            territory_type_id,
+            room_number: 0,
+            unk1: 0,
+        }
+    }
+
+    /// Convenience helper that returns a HouseId representing an apartment (not an estate) from its constituent parts.
+    pub fn from_apartment_ids(
+        territory_type_id: u16,
+        ward_index: u8,
+        room_number: u16,
+        world_id: u16,
+        is_in_subdivision: bool,
+    ) -> Self {
+        let apartment_division_plot_index = if is_in_subdivision { 1 } else { 0 };
+        let mut the_id = HouseId::from_plot_ids(
+            territory_type_id,
+            ward_index,
+            apartment_division_plot_index,
+            world_id,
+        );
+        the_id.unit.apartment_flag = true;
+        the_id.room_number = room_number;
+
+        the_id
+    }
+
+    pub fn is_fc_chamber(&self) -> bool {
+        !self.unit.apartment_flag && self.room_number > 0
+    }
+
+    pub fn is_apartment(&self) -> bool {
+        self.unit.apartment_flag && self.room_number > 0
+    }
+
+    pub fn is_house(&self) -> bool {
+        !self.unit.apartment_flag && self.room_number == 0
+    }
+
+    pub fn is_apartment_lobby(&self) -> bool {
+        self.unit.apartment_flag && self.room_number == 0
+    }
+}
+
+#[cfg(feature = "server")]
+impl UserData for HouseId {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("unit", |_, this| Ok(this.unit));
+        fields.add_field_method_get("ward_index", |_, this| Ok(this.ward_index));
+        fields.add_field_method_get("room_number", |_, this| Ok(this.room_number));
+        fields.add_field_method_get("territory_type_id", |_, this| Ok(this.territory_type_id));
+        fields.add_field_method_get("world_id", |_, this| Ok(this.world_id));
+    }
 }
 
 impl Default for HouseId {
@@ -1177,7 +1345,8 @@ impl From<i64> for HouseId {
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/HousingManager.cs>
 #[binrw]
 #[brw(repr = u8)]
-#[derive(Clone, Copy, Debug, Default)]
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum EstateType {
     #[default]
     FreeCompanyEstate = 0,
@@ -1192,15 +1361,31 @@ pub enum EstateType {
 
 /// Used for housing.
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Housing/OutdoorTerritory.cs>
+/// NOTE: We deviate from ClientStruct's naming of None and UnownedLand here because we also squeeze apartments in.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PlotState {
-    None = 0,
+    /// For plots, none. For apartment buildings, there's now at least one vacant apartment.
+    NoneOrApartmentsOpen = 0,
+    /// For plots,  it'll show as unowned. For apartment buildings, there are no more vacant apartments.
     #[default]
-    UnownedLand = 1,
+    UnownedLandOrApartmentsFull = 1,
     OwnedLand = 2,
     OwnedEstate = 3,
+}
+
+/// Used for housing.
+/// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Housing/OutdoorTerritory.cs>
+#[binrw]
+#[brw(repr = u8)]
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum PlotOwnerType {
+    FreeCompany = 0,
+    #[default]
+    Individual = 2,
 }
 
 /// Used for housing.
@@ -1231,6 +1416,13 @@ impl std::fmt::Debug for LandFlag {
     }
 }
 
+#[cfg(feature = "server")]
+impl UserData for LandFlag {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("value", |_, this| Ok(this.0));
+    }
+}
+
 /// Used for housing.
 /// Describes what permissions you have at this shared estate.
 #[binrw]
@@ -1257,6 +1449,13 @@ impl std::fmt::Debug for SharedEstateFlag {
         } else {
             write!(f, "NONE")
         }
+    }
+}
+
+#[cfg(feature = "server")]
+impl UserData for SharedEstateFlag {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("value", |_, this| Ok(this.0));
     }
 }
 
@@ -1292,6 +1491,22 @@ impl std::fmt::Debug for LandData {
     }
 }
 
+#[cfg(feature = "server")]
+impl UserData for LandData {
+    fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("id", |_, this| Ok(this.id));
+        fields.add_field_method_get("land_flags", |_, this| Ok(this.land_flags));
+        fields.add_field_method_get(
+            "shared_estate_flags",
+            |_, this| Ok(this.shared_estate_flags),
+        );
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method("is_empty", |_, this, _: ()| Ok(this.is_empty()));
+    }
+}
+
 /// For deep dungeon map layouts.
 #[binrw]
 #[derive(Clone, Copy, Eq, PartialEq, Default)]
@@ -1319,6 +1534,7 @@ impl std::fmt::Debug for DeepDungeonRoomFlag {
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/Fate/FateContext.cs>.
 #[binrw]
 #[brw(repr = u32)]
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum FateState {
     #[default]
@@ -1410,12 +1626,28 @@ impl std::fmt::Debug for SharedGroupTimelineState {
 
 /// For Free Company crests.
 #[binrw]
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CrestData {
+    /// This value + 91000 gives the icon ID for the crest's symbol.
     pub charge: u8,
     pub unk1: [u8; 3],
     pub ordinary_tincturies: u8,
     pub unk2: [u8; 3],
+}
+
+impl From<CrestData> for i64 {
+    fn from(the_crest: CrestData) -> Self {
+        let mut cursor = Cursor::new(Vec::new());
+        the_crest.write_le(&mut cursor).unwrap();
+        i64::from_le_bytes(cursor.into_inner().try_into().unwrap_or_default())
+    }
+}
+
+impl From<i64> for CrestData {
+    fn from(the_crest: i64) -> Self {
+        let mut cursor = Cursor::new(the_crest.to_le_bytes());
+        CrestData::read_le(&mut cursor).unwrap_or_default()
+    }
 }
 
 /// Returns whether or not new instances of this `TerritoryIntendedUse` should be "private" (i.e. no other players are allowed to enter.)
@@ -1424,18 +1656,92 @@ pub fn is_private_area(intended_use: TerritoryIntendedUse) -> bool {
     intended_use == TerritoryIntendedUse::Inn
         || intended_use == TerritoryIntendedUse::GrandCompanyBarracks
         || intended_use == TerritoryIntendedUse::SoloOverworldInstances
+        || intended_use == TerritoryIntendedUse::OpeningArea
 }
+
+pub const MIST_ZONE_ID: u16 = 339;
+pub const LAVBEDS_ZONE_ID: u16 = 340;
+pub const GOBLET_ZONE_ID: u16 = 341;
+pub const SHIROGANE_ZONE_ID: u16 = 641;
+pub const EMPYREUM_ZONE_ID: u16 = 979;
 
 /// Returns the internal housing row used for certain sheets.
 pub fn internal_housing_row(zone_id: u16) -> Option<u32> {
     match zone_id {
-        339 => Some(0), // Mist
-        340 => Some(1), // The Lavender Beds
-        341 => Some(2), // The Goblet
-        641 => Some(3), // Shirogane
-        979 => Some(4), // Empyreum
+        MIST_ZONE_ID => Some(0),      // Mist
+        LAVBEDS_ZONE_ID => Some(1),   // The Lavender Beds
+        GOBLET_ZONE_ID => Some(2),    // The Goblet
+        SHIROGANE_ZONE_ID => Some(3), // Shirogane
+        EMPYREUM_ZONE_ID => Some(4),  // Empyreum
         _ => None,
     }
+}
+
+// TODO: If we find that these functions below are able to be found via sheets, we should do that instead
+
+/// Returns the apartment zone id relevant to a given housing district.
+pub fn internal_apartment_zone_id(ward_zone_id: u16) -> Option<u16> {
+    match ward_zone_id {
+        MIST_ZONE_ID => Some(608),      // Topmast Apartment
+        LAVBEDS_ZONE_ID => Some(609),   // Lily Hills Apartment
+        GOBLET_ZONE_ID => Some(610),    // Sultana's Breath Apartment
+        SHIROGANE_ZONE_ID => Some(655), // Kobai Goten Apartment
+        EMPYREUM_ZONE_ID => Some(999),  // Ingleside Apartment
+        _ => None,
+    }
+}
+
+/// Returns the apartment lobby zone id relevant to a given housing district.
+pub fn internal_apartment_lobby_zone_id(zone_id: u16) -> Option<u16> {
+    match zone_id {
+        MIST_ZONE_ID => Some(573),      // Topmast Lobby
+        LAVBEDS_ZONE_ID => Some(574),   // Lily Hills Lobby
+        GOBLET_ZONE_ID => Some(575),    // Sultana's Breath Lobby
+        SHIROGANE_ZONE_ID => Some(654), // Kobai Goten Lobby
+        EMPYREUM_ZONE_ID => Some(985),  // Ingleside Lobby
+        _ => None,
+    }
+}
+
+/// Returns the private chamber zone id relevant to a given housing district.
+pub fn internal_fc_chamber_zone_id(ward_zone_id: u16) -> Option<u16> {
+    match ward_zone_id {
+        MIST_ZONE_ID => Some(384),
+        LAVBEDS_ZONE_ID => Some(385),
+        GOBLET_ZONE_ID => Some(386),
+        SHIROGANE_ZONE_ID => Some(652),
+        EMPYREUM_ZONE_ID => Some(983),
+        _ => None,
+    }
+}
+
+/// Returns the default interior style for a given housing district and plot type.
+pub fn internal_interior_style(ward_zone_id: u16, plot_size: PlotSize) -> Option<i32> {
+    // Pick the base row that would typically be used on the HousingRenovation sheet.
+    let base_style = match ward_zone_id {
+        MIST_ZONE_ID => Some(1),       // Riviera Style
+        LAVBEDS_ZONE_ID => Some(4),    // Glade Style
+        GOBLET_ZONE_ID => Some(7),     // Oasis Style
+        SHIROGANE_ZONE_ID => Some(10), // Far Eastern Style
+        EMPYREUM_ZONE_ID => Some(13),  // Highland Style
+        _ => None,
+    };
+
+    // Next select how much to add to the base style/row.
+    let size_offset = match plot_size {
+        PlotSize::Small => Some(0),
+        PlotSize::Medium => Some(1),
+        PlotSize::Large => Some(2),
+    };
+
+    // Return the actual style.
+    if let Some(base_style) = base_style
+        && let Some(size_offset) = size_offset
+    {
+        return Some(base_style + size_offset);
+    }
+
+    None
 }
 
 #[binrw]
@@ -1472,11 +1778,15 @@ pub struct FestivalId(pub u16);
 
 impl std::fmt::Debug for FestivalId {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str(&format!(
-            "{} ({})",
-            festival_name(self.0).unwrap_or("Unknown Festival"),
-            self.0
-        ))
+        if self.0 == 0 {
+            f.write_str("None")
+        } else {
+            f.write_str(&format!(
+                "{} ({})",
+                festival_name(self.0).unwrap_or("Unknown Festival"),
+                self.0
+            ))
+        }
     }
 }
 
@@ -1551,47 +1861,102 @@ impl std::fmt::Debug for QuestSpecialFlags {
 /// See <https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/UI/WarpInfo.cs>.
 #[binrw]
 #[brw(repr = u8)]
-#[derive(Debug, Clone, Copy, Default)]
+#[repr(u8)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    Display,
+    FromRepr,
+    Deserialize,
+    Serialize,
+    EnumIter,
+    EnumString,
+    PartialEq,
+)]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum WarpType {
     /// Instantaneously change to this position.
-    #[default]
     None = 0,
-    /// `WARP_TYPE_NORMAL` from Lua.
+    /// `WARP_TYPE_NORMAL` from Lua. Used when entering houses.
+    #[default]
     Normal = 1,
     /// Unknown, needs a better name but fades out the screen.
     Unk2 = 2,
+    /// Seen while walking through ExitRanges between zones.
     Translate = 3,
+    /// Used by the Teleport action.
     Teleport = 4,
-    Unk5 = 5,
+    /// Revived by others.
+    Revive = 5,
+    /// Unknown.
     Unk6 = 6,
+    /// Used by the Return action.
     Return = 7,
+    /// Revived by resurrection (returning to the homepoint I guess?)
     Resurrection = 8,
-    /// `WARP_TYPE_RENTAL_CHOCOBO` from Lua.
+    /// `WARP_TYPE_RENTAL_CHOCOBO` from Lua. Used by the Chocobo Porter in Limsa (and presumably other towns) where the rental begins in a different zone.
     RentalChocobo = 9,
-    /// `WARP_TYPE_CHOCOBO_TAXI` from Lua.
+    /// `WARP_TYPE_CHOCOBO_TAXI` from Lua. Used by the Chocobo Porter in Limsa (and presumably other towns) where the route begins in a different zone.
     ChocoboTaxi = 10,
+    /// Unknown.
     Unk11 = 11,
+    /// Used when entering instance content.
     EnterInstanceContent = 12,
+    /// Used when exiting instance content.
     LeaveInstanceContent = 13,
+    /// Unknown.
     Unk14 = 14,
-    /// `WARP_TYPE_TOWN_TRANSLATE` from Lua.
+    /// `WARP_TYPE_TOWN_TRANSLATE` from Lua. Used for regular aethernet shards, *and* when entering the housing zone through an aetheryte.
     TownTranslate = 15,
+    /// Unknown.
     Unk16 = 16,
+    /// Unknown.
     Login = 17,
+    /// Unknown.
     Unk18 = 18,
+    /// Unknown.
     Unk19 = 19,
+    /// Seen while teleporting to your owned estate.
     HousingTeleport = 20,
+    /// Unknown.
     Unk21 = 21,
+    /// Unknown.
     Unk22 = 22,
+    /// Unknown.
     Unk23 = 23,
+    /// Unknown.
     Unk24 = 24,
-    /// Seen during Mt Gulg, assuming it applies to all instanced content.
+    /// Seen in instanced content and for water portals in the overworld.
     Event = 25,
+    /// Seen while diving and surfacing.
     Dive = 26,
+    /// Seen while using the in-game World Transfer function from Aetherytes.
     WorldTransfer = 27,
+    /// Unknown.
     Unk28 = 28,
+    /// Unknown.
     Unk29 = 29,
+    /// Unknown.
     Unk30 = 30,
+}
+
+#[cfg(feature = "server")]
+impl mlua::IntoLua for WarpType {
+    fn into_lua(self, _: &mlua::Lua) -> mlua::Result<mlua::Value> {
+        Ok(mlua::Value::Integer(self as i64))
+    }
+}
+
+#[cfg(feature = "server")]
+impl mlua::FromLua for WarpType {
+    fn from_lua(value: mlua::Value, _: &mlua::Lua) -> mlua::Result<Self> {
+        match value {
+            mlua::Value::Integer(integer) => Ok(Self::from_repr(integer as u8).unwrap()),
+            _ => Err(mlua::Error::UserDataTypeMismatch),
+        }
+    }
 }
 
 /// Corresponds to the PublicContentType Excel sheet.
@@ -1969,5 +2334,31 @@ mod tests {
             buffer.into_inner(),
             vec![0x81, 0x00, 0x86, 0x0F, 0x54, 0x01, 0x3F, 0x00]
         );
+    }
+}
+
+#[cfg(test)]
+mod auto_attack_tests {
+    use super::*;
+    use glam::Vec3A;
+
+    #[test]
+    fn facing_uses_ffxiv_rotation() {
+        let origin = Vec3A::ZERO;
+        // Rotation 0 faces +Z
+        assert!(is_facing(origin, 0.0, Vec3A::new(0.0, 0.0, 5.0)));
+        assert!(!is_facing(origin, 0.0, Vec3A::new(0.0, 0.0, -5.0)));
+        // Rotation pi/2 faces +X
+        let east = std::f32::consts::FRAC_PI_2;
+        assert!(is_facing(origin, east, Vec3A::new(5.0, 0.0, 0.0)));
+        assert!(!is_facing(origin, east, Vec3A::new(-5.0, 0.0, 0.0)));
+        // Same position always counts as facing
+        assert!(is_facing(origin, 1.0, origin));
+    }
+
+    #[test]
+    fn auto_attack_ranges() {
+        assert_eq!(auto_attack_range(3), MELEE_AUTO_ATTACK_RANGE); // Marauder
+        assert_eq!(auto_attack_range(5), RANGED_AUTO_ATTACK_RANGE); // Archer
     }
 }

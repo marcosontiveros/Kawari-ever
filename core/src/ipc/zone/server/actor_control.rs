@@ -3,15 +3,16 @@ use strum_macros::IntoStaticStr;
 
 use crate::{
     common::{
-        CharacterMode, DirectorEvent, EquipDisplayFlag, EventState, FateState, HandlerId, ObjectId,
-        ObjectTypeId, SharedGroupTimelineState, read_bool_from, read_packed_float, write_bool_as,
-        write_packed_float,
+        CharacterMode, CrestData, DirectorEvent, EquipDisplayFlag, EstateType, EventState,
+        FateState, HandlerId, HouseId, ObjectId, ObjectTypeId, PlotState, SharedGroupTimelineState,
+        read_bool_from, read_packed_float, write_bool_as, write_packed_float,
     },
-    ipc::zone::{online_status::OnlineStatus, server::ContainerType},
+    ipc::zone::{PlotSize, online_status::OnlineStatus, server::ContainerType},
 };
 
 #[binrw]
 #[brw(repr = u32)]
+#[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BaseStat {
     Health = 1,
@@ -135,6 +136,39 @@ pub enum ActorControlCategory {
         amount: u32,
         /// Percentage of bonus EXP to display. Note that this *doesn't* apply it client-side, this is simply an indicator.
         bonus_percent: u32,
+        /// The enemy that gave this EXP (0 for quest rewards and such). From a retail capture.
+        source_actor_id: u32,
+    },
+
+    /// The kill chain message ("Chain 2"), sent before the EXP of the kill. From a retail capture.
+    #[brw(magic = 12u32)]
+    ExpChain {
+        /// 0 for the first kill, then 1, 2...
+        chain: u32,
+        /// How long the next kill has to keep the chain going, in hundredths of a second
+        /// (10000 for chain 0, then 2000 less for each one).
+        window: u32,
+    },
+
+    /// A kill counted for a hunting log entry ("Wharf Rat 1/3"). From a retail capture.
+    #[brw(magic = 542u32)]
+    HuntingLogKill {
+        /// The entry (MonsterNote row, like 30002).
+        entry: u32,
+        /// Which of its (up to 4) targets.
+        target_index: u32,
+        /// Kills so far.
+        kills: u32,
+        unk: u32,
+    },
+
+    /// A hunting log entry is complete. Its EXP reward comes right after. From a retail capture.
+    #[brw(magic = 543u32)]
+    HuntingLogEntryComplete {
+        /// The entry (MonsterNote row, like 30002).
+        entry: u32,
+        /// The kills it needed (3 in every captured entry).
+        needed: u32,
     },
 
     /// Only updates the UI, it's wiped on the next ClassInfo update.
@@ -256,6 +290,10 @@ pub enum ActorControlCategory {
         #[bw(map = write_bool_as::<u32>)]
         unlocked: bool,
     },
+
+    /// Unknown, retail sends it (with no values) right before an enemy's loot (`LootMessage`).
+    #[brw(magic = 42u32)]
+    LootIncoming,
 
     /// Sets the EXP, but doesn't display anything visually.
     #[brw(magic = 43u32)]
@@ -701,12 +739,17 @@ pub enum ActorControlCategory {
         unlocked: bool,
     },
 
+    /// Works like LogMessage, but internally it fills out some extra data using the player.
+    /// TODO: Find out how can we trigger this in a way it works differently than LogMessage
     #[brw(magic = 517u32)]
-    LogMessage {
+    LogMessagePlayer {
         /// Index into the LogMessage Excel sheet.
         log_message: u32,
-        /// Index to the variable sheet, depending on LogMessage.
-        id: u32,
+        param1: u32,
+        param2: u32,
+        param3: u32,
+        param4: u32,
+        param5: u32,
     },
 
     #[brw(magic = 519u32)]
@@ -716,8 +759,15 @@ pub enum ActorControlCategory {
     SetItemLevel { level: u32 },
 
     #[brw(magic = 533u32)]
-    LogMessage2 {
-        log_message: u32, // Index to LogMessage sheet
+    LogMessage {
+        /// Index into the LogMessage Excel sheet.
+        log_message: u32,
+        /// All parameters are integers
+        param1: u32,
+        param2: u32,
+        param3: u32,
+        param4: u32,
+        param5: u32,
     },
 
     /// Calls into some Achievement method, unsure what this does yet.
@@ -869,6 +919,26 @@ pub enum ActorControlCategory {
         unlocked: bool,
     },
 
+    /// The server instructs the client to open the estate construction permit selection menu, so the client can proceed with estate construction.
+    #[brw(magic = 1001u32)]
+    ShowConstructionPermitSelectionMenu { plot_index: u32 },
+
+    /// The server responds to CT PlotEditingNotification. This is apparently used to acknowledge when the client is editing their plot.
+    #[brw(magic = 1005u32)]
+    PlotEditingNotificationResponse { plot_index: i8 },
+
+    /// The server updates a map icon for the current ward. Seen when plot-or-apartment-building related events occur (buying plot).
+    // TODO: Look through more captures of this, it likely also happens for locking/unlocking, demolishing, relinquishing, etc. It may also do more than just update some map icons.
+    #[brw(magic = 1006u32)]
+    UpdateWardMapIcon {
+        /// Which plot to update. If an apartment building needs to be updated, the server uses 128 for the main division, and 129 for the sub division.
+        plot_index: u8,
+        /// The new state of the plot. For apartments, only None or UnownedLandOrApartmentsFull are used, with the latter indicating the building is full.
+        plot_state: PlotState,
+        /// The type of estate being updated. This also includes apartment buildings.
+        estate_type: EstateType,
+    },
+
     /// The server acknowledges the client's request to remove an item from the world and put it back into their inventory. Doesn't seem to have any values, but we should keep unknowns for now, just in case...
     #[brw(magic = 1009u32)]
     FurnitureRemovedToInventoryAck {
@@ -878,6 +948,20 @@ pub enum ActorControlCategory {
         unk4: u32,
     },
 
+    /// The server sends the CrestData of a specified estate.
+    /// Used when a plot is acquired, NOT relocated (in that case, UpdateHouse is used instead).
+    /// And, when entering any housing interior (estate/workshop/apartment/lobby).
+    #[brw(magic = 1010u32)]
+    SetPlotCrest {
+        #[bw(map = |x: &HouseId| i64::from(*x).rotate_left(32))]
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+        /// If an FC estate, then the crest will be the FC's. If not, then this will be the district's crest.
+        #[bw(map = |x: &CrestData| i64::from(*x).rotate_left(32))]
+        #[br(map = |x: i64| CrestData::from(x.rotate_left(32)))]
+        crest_data: CrestData,
+    },
+
     /// The server acknowledges the client's request to place an item. Doesn't seem to have any values, but we should keep unknowns for now, just in case...
     #[brw(magic = 1011u32)]
     FurniturePlacedAck {
@@ -885,6 +969,18 @@ pub enum ActorControlCategory {
         unk2: u32,
         unk3: u32,
         unk4: u32,
+    },
+
+    /// The server sends this after updating "Guest Access Settings" at the client's request.
+    #[brw(magic = 1014u32)]
+    UpdateEstateGuestAccessSettings {
+        #[bw(map = |x: &HouseId| i64::from(*x).rotate_left(32))]
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+        /// This updates the house icon on the minimap accordingly
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        is_open: bool,
     },
 
     /// The server displays the Interior Furnishings menu for the client.
@@ -902,23 +998,98 @@ pub enum ActorControlCategory {
         slot: u32,
     },
 
-    /// The server sets the interior lighting level for an observing client.
+    /// The server sets the interior settings for an observing client.
     #[brw(magic = 1034u32)]
-    InteriorLightLevelForObserver {
+    InteriorSettingsForObserver {
         /// The light level set by the resident.
-        level: u32,
-        /// Same unk from the resident's client trigger. It's always 1.
-        unk1: u32,
+        light_level: u32,
+        /// If SSAO should be enabled in this interior for furniture.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        enable_ssao: bool,
     },
 
-    /// The server sets the interior lighting level for the client.
+    /// The server sets the interior settings for the client who submitted them.
     #[brw(magic = 1035u32)]
-    InteriorLightLevel {
-        unk1: u32,
+    InteriorSettings {
+        /// If the client should skip showing the "Room brightness set to {x}" text. The client also does its own check for this, so the server's version is largely redundant. It's set to true if the light level wasn't changed by the client.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        skip_light_level_message: bool,
         /// The light level set by the client.
-        level: u32,
-        /// This repeats the client trigger's unk back to them. It's always 1.
-        unk2: u32,
+        light_level: u32,
+        /// If SSAO should be enabled in this interior for furniture.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        enable_ssao: bool,
+    },
+
+    /// The server informs the client what type of interior they're in. Seems to only be sent when in an apartment lobby.
+    #[brw(magic = 1048u32)]
+    SetHousingInteriorKind {
+        #[bw(map = |x: &HouseId| i64::from(*x).rotate_left(32))]
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+        estate_type: EstateType,
+    },
+
+    #[brw(magic = 1049u32)]
+    HousingEstateStoreroomStatus {
+        placed_outdoor_maximum: u8,
+        stored_outdoor: u8,
+        placed_outdoor: u8,
+
+        /// If false, the Outdoor number of the "Relocation Status" line in the UI will be red, alongside the "Unable to renovate." text showing.
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        relocation_status_outdoor_valid: bool,
+
+        placed_indoor: u16,
+
+        /// If false, the Indoor number of the "Relocation Status" line in the UI will be red, alongside the "Unable to renovate." text showing.
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        relocation_status_indoor_valid: bool,
+
+        /// If false, the Indoor number of the "Design Status" line in the UI will be red, alongside the "Unable to renovate." text showing.
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        design_status_indoor_valid: bool,
+
+        placed_indoor_maximum: u16,
+        stored_indoor: u16,
+        stored_indoor_maximum: u16,
+    },
+
+    #[brw(magic = 1059u32)]
+    HousingInteriorDesign {
+        /// If false, the client will send CT OpenInteriorDesignMenu again.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        client_load_ui: bool,
+
+        /// Index into the HousingRenovation sheet. Sets the current Interior Design in the client UI, and determines the plot size to show.
+        #[brw(pad_after = 2)]
+        current_style_id: u16,
+
+        /// Technically not required, as the size is determined by current_style_id. This is part of a scrapped (future?) feature in the client.
+        #[brw(pad_after = 3)]
+        plot_size: PlotSize,
+
+        #[brw(pad_after = 3)]
+        plot_index: u8,
+
+        /// Unused, always 0 in retail. Linked to the same feature mentioned in plot_size.
+        unk5: u32,
+    },
+
+    /// Sent when the interior design of a plot was changed successfully. This closes the client UI window.
+    #[brw(magic = 1060u32)]
+    UpdateEstateInteriorDesign {
+        /// Always true in retail, doesn't behave any different when false. Probably part of the scrapped/future feature of this window.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        always_true: bool,
     },
 
     #[brw(magic = 1204u32)]

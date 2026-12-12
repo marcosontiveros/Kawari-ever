@@ -121,7 +121,6 @@ mod tests {
             crate::common::read_string(MALFORMED_SECOND_EXAMPLE.to_vec()),
             "Edda Miller".to_string()
         );
-        // TODO: Maybe add SEString tests that can display some printable form of auto-translate phrases after parsing
     }
 
     #[test]

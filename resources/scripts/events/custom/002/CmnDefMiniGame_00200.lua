@@ -1,7 +1,5 @@
 -- Minigame collection box in the inn
 
--- TODO: actually implement this menu
-
 -- Scenes
 SCENE_00000 = 00000 -- Show UI
 

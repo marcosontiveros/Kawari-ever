@@ -27,3 +27,12 @@ pub use special_shop::*;
 
 mod fate;
 pub use fate::*;
+
+mod placard;
+pub use placard::*;
+
+mod triple_triad;
+pub use triple_triad::*;
+
+mod build_house;
+pub use build_house::*;

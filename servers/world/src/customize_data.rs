@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(customize.tribe, Tribe::Highlander);
         assert_eq!(customize.face, 2);
         assert_eq!(customize.hair, 122);
-        assert_eq!(customize.enable_highlights, false);
+        assert!(!customize.enable_highlights);
         assert_eq!(customize.skin_tone, 0);
         assert_eq!(customize.right_eye_color, 137);
         assert_eq!(customize.hair_tone, 98);

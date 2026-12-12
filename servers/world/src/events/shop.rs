@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use kawari::{
     common::{
-        ContainerType, ERR_INVENTORY_ADD_FAILED, HandlerId, INVENTORY_ACTION_ACK_SHOP,
-        ItemOperationKind, LogMessageType, ObjectTypeId,
+        ContainerType, ERR_INVENTORY_ADD_FAILED, HandlerId, ItemOperationKind, LogMessageType,
+        ObjectTypeId,
     },
     ipc::zone::{
-        EventLogMessage, ItemInfo, ItemOperation, SceneFlags, ServerZoneIpcData,
-        ServerZoneIpcSegment,
+        Condition, EventLogMessage, InventoryActionAck, InventoryActionAckAction, ItemInfo,
+        ItemOperation, SceneFlags, ServerZoneIpcData, ServerZoneIpcSegment,
     },
 };
 
@@ -33,6 +33,10 @@ impl ShopEventHandler {
     pub const SCENE_SHOW_SHOP: u16 = 10;
     /// Seems to be an event termination scene? When used standalone without the proper event sequence, it softlocks.
     pub const SCENE_SHOP_END: u16 = 255;
+
+    pub const TRANSACTION_BUY: i32 = 1;
+    pub const TRANSACTION_SELL: i32 = 2;
+    pub const TRANSACTION_BUYBACK: i32 = 3;
 
     pub fn new() -> Self {
         Self {}
@@ -101,12 +105,10 @@ impl ShopEventHandler {
                 item_id: CurrencyKind::Gil as u32,
                 ..Default::default()
             })),
-            ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck {
-                sequence: u32::MAX,
-                action_type: INVENTORY_ACTION_ACK_SHOP,
-                unk1: 0,
-                equipped_items_inventory_type: ContainerType::Inventory0, // TODO: wrong!!!
-            }),
+            ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck(InventoryActionAck {
+                action: InventoryActionAckAction::Discard,
+                ..Default::default()
+            })),
             ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateInventorySlot(
                 item_dst_info.clone(),
             )),
@@ -125,7 +127,7 @@ impl ShopEventHandler {
         }
     }
 
-    async fn process_shop_event_yield(
+    async fn process_shop_buy_sell(
         connection: &mut ZoneConnection,
         event: &Event,
         results: &[i32],
@@ -139,10 +141,7 @@ impl ShopEventHandler {
             event.id,
         );
 
-        const BUY: i32 = 1;
-        const SELL: i32 = 2;
-
-        if buy_sell_mode == BUY {
+        if buy_sell_mode == Self::TRANSACTION_BUY {
             let result;
             {
                 let mut game_data = connection.game_data.lock();
@@ -174,20 +173,24 @@ impl ShopEventHandler {
                         )
                         .await;
 
-                        connection
-                            .send_inventory_ack(u32::MAX, INVENTORY_ACTION_ACK_SHOP, 0)
-                            .await;
+                        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck(
+                            InventoryActionAck {
+                                action: InventoryActionAckAction::Discard,
+                                ..Default::default()
+                            },
+                        ));
+                        connection.send_ipc_self(ipc).await;
 
                         Self::send_gilshop_item_update(connection, add_result).await;
-                        Self::send_gilshop_ack(
-                            connection,
-                            event.id.0,
-                            item_info.id,
-                            item_quantity as u32,
-                            item_info.price_mid,
-                            LogMessageType::ItemBought,
-                        )
-                        .await;
+                        connection
+                            .send_item_obtained_message(
+                                event.id,
+                                item_info.id,
+                                item_quantity as u32,
+                                item_info.price_mid,
+                                LogMessageType::ItemBought,
+                            )
+                            .await;
 
                         // See GenericShopkeeper.lua for information about this scene, the flags, and the params.
                         connection
@@ -213,7 +216,7 @@ impl ShopEventHandler {
                     .send_notice("Unable to find shop item, this is a bug in Kawari!")
                     .await;
             }
-        } else if buy_sell_mode == SELL {
+        } else if buy_sell_mode == Self::TRANSACTION_SELL {
             let storage = get_container_type(item_index as u32).unwrap();
             let index = item_quantity;
             let result;
@@ -307,24 +310,24 @@ impl ShopEventHandler {
                 connection.send_ipc_self(ipc).await;
 
                 connection
-                    .send_inventory_transaction_finish(ItemOperationKind::UnkTrading2, 0x300)
+                    .send_inventory_transaction_finish(ItemOperationKind::UnkShop, 2)
                     .await;
 
-                Self::send_gilshop_ack(
-                    connection,
-                    event.id.0,
-                    item_info.id,
-                    quantity as u32,
-                    item_info.price_low,
-                    LogMessageType::ItemSold,
-                )
-                .await;
+                connection
+                    .send_item_obtained_message(
+                        event.id,
+                        item_info.id,
+                        quantity as u32,
+                        item_info.price_low,
+                        LogMessageType::ItemSold,
+                    )
+                    .await;
 
                 let mut params = connection
                     .player_data
                     .buyback_list
                     .as_scene_params(event.id.0, false);
-                params[0] = SELL as u32;
+                params[0] = Self::TRANSACTION_SELL as u32;
                 params[1] = 0; // The "terminator" is 0 for sell mode.
                 connection
                     .event_scene(event, 10, SceneFlags::from_bits(8193).unwrap(), params)
@@ -334,28 +337,26 @@ impl ShopEventHandler {
                     .send_notice("Unable to find shop item, this is a bug in Kawari!")
                     .await;
             }
-        } else {
-            tracing::error!("Received unknown transaction mode {buy_sell_mode}!");
         }
     }
 
-    // TODO: When we add support for ItemObtainedLogMessage, rename this and update this
-    async fn send_gilshop_ack(
+    async fn process_shop_buyback(
+        player: &mut LuaPlayer,
         connection: &mut ZoneConnection,
-        event_id: u32,
-        item_id: u32,
-        item_quantity: u32,
-        price_per_item: u32,
-        message_type: LogMessageType,
+        event: &Event,
+        results: &[i32],
     ) {
-        let ipc = EventLogMessage {
-            handler_id: HandlerId(event_id),
-            message_type: message_type as u32,
-            params: vec![item_id, item_quantity, item_quantity * price_per_item],
-        }
-        .package()
-        .unwrap();
-        connection.send_ipc_self(ipc).await;
+        let item_index = results[1];
+        Self::do_gilshop_buyback(connection, event.id.0, item_index as u32).await;
+
+        let mut buyback_list = Self::get_buyback_list(connection, event.id.0, false);
+        buyback_list[0] = Self::TRANSACTION_BUYBACK as u32;
+        buyback_list[1] = 100; // Unknown what this 100 represents: a terminator, perhaps? For sell mode it's 0, while buy and buyback are both 100.
+        player.play_scene(
+            Self::SCENE_SHOW_SHOP,
+            SceneFlags::NO_DEFAULT_CAMERA | SceneFlags::HIDE_HOTBAR,
+            buyback_list,
+        );
     }
 
     pub async fn send_gilshop_item_update(connection: &mut ZoneConnection, item_info: ItemInfo) {
@@ -370,20 +371,25 @@ impl ShopEventHandler {
 
 #[async_trait]
 impl EventHandler for ShopEventHandler {
-    async fn on_talk(&self, _event: &Event, _target_id: ObjectTypeId, player: &mut LuaPlayer) {
-        player.play_scene(Self::SCENE_GREETING, SceneFlags::HIDE_HOTBAR, Vec::new());
-    }
-
-    async fn on_yield(
+    // Some shops are opened when the client selects certain UI menu items (e.g., the "Purchase Construction Permit" option in the Housing submenus).
+    async fn on_ui_opened(
         &self,
         event: &Event,
+        target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
         connection: &mut ZoneConnection,
-        _scene: u16,
-        _yield_id: u8,
-        results: &[i32],
-        _player: &mut LuaPlayer,
     ) {
-        Self::process_shop_event_yield(connection, event, results).await;
+        self.on_talk(event, target_id, player, connection).await;
+    }
+
+    async fn on_talk(
+        &self,
+        _event: &Event,
+        _target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
+        player.play_scene(Self::SCENE_GREETING, SceneFlags::HIDE_HOTBAR, Vec::new());
     }
 
     async fn on_return(
@@ -408,21 +414,18 @@ impl EventHandler for ShopEventHandler {
                 buyback_list,
             );
         } else if scene == Self::SCENE_SHOW_SHOP {
-            let buyback = 3;
-            // It shouldn't even be possible to get into a situation where results[1] isn't BUYBACK, but we'll leave it as a guard.
-            if !results.is_empty() && results[0] == buyback {
-                let item_index = results[1];
-                Self::do_gilshop_buyback(connection, event.id.0, item_index as u32).await;
-
-                let mut buyback_list = Self::get_buyback_list(connection, event.id.0, false);
-                buyback_list[0] = buyback as u32;
-                buyback_list[1] = 100; // Unknown what this 100 represents: a terminator, perhaps? For sell mode it's 0, while buy and buyback are both 100.
-                player.play_scene(
-                    Self::SCENE_SHOW_SHOP,
-                    SceneFlags::NO_DEFAULT_CAMERA | SceneFlags::HIDE_HOTBAR,
-                    buyback_list,
-                );
-            } else if results.is_empty() {
+            if !results.is_empty() {
+                let transaction_mode = results[0];
+                match transaction_mode {
+                    Self::TRANSACTION_BUY | Self::TRANSACTION_SELL => {
+                        Self::process_shop_buy_sell(connection, event, results).await
+                    }
+                    Self::TRANSACTION_BUYBACK => {
+                        Self::process_shop_buyback(player, connection, event, results).await
+                    }
+                    _ => tracing::error!("Received unknown transaction mode {transaction_mode}!"),
+                }
+            } else {
                 // The player closed the shop window.
                 player.play_scene(
                     Self::SCENE_SHOP_END,
@@ -433,5 +436,13 @@ impl EventHandler for ShopEventHandler {
         } else {
             player.finish_event(Vec::default());
         }
+    }
+
+    fn condition(&self) -> Condition {
+        Condition::OccupiedInEvent
+    }
+
+    fn disable_event_pos_rollback(&self) -> bool {
+        true
     }
 }

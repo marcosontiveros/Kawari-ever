@@ -10,7 +10,7 @@ use icarus::AetherCurrent::AetherCurrentSheet;
 use kawari::{
     common::{
         ContainerType, ERR_INVENTORY_ADD_FAILED, HandlerId, InstanceContentType, ObjectTypeId,
-        ObjectTypeKind, WarpType,
+        ObjectTypeKind,
     },
     constants::{
         ADVENTURE_BITMASK_SIZE, AETHER_CURRENT_BITMASK_SIZE,
@@ -50,29 +50,13 @@ impl ZoneConnection {
         player.queued_tasks.clear();
         for task in &tasks {
             match task {
-                LuaTask::ChangeTerritory {
-                    zone_id,
-                    exit_position,
-                    exit_rotation,
-                } => {
-                    self.change_zone(
-                        *zone_id,
-                        *exit_position,
-                        *exit_rotation,
-                        WarpType::Normal,
-                        0,
-                    )
-                    .await
-                }
+                LuaTask::Warp(info) => self.warp(info.clone(), &player.zone_data, None).await,
                 LuaTask::SetRemakeMode(remake_mode) => {
                     let mut database = self.database.lock();
                     database.set_remake_mode(
                         player.player_data.character.content_id as u64,
                         *remake_mode,
                     );
-                }
-                LuaTask::Warp { warp_id } => {
-                    self.warp(*warp_id).await;
                 }
                 LuaTask::BeginLogOut => self.begin_log_out().await,
                 LuaTask::FinishEvent { nested_args } => {
@@ -126,9 +110,6 @@ impl ZoneConnection {
                         );
                         self.send_inventory().await;
                     }
-                }
-                LuaTask::WarpAetheryte { aetheryte_id } => {
-                    self.warp_aetheryte(*aetheryte_id, &player.zone_data).await;
                 }
                 LuaTask::ToggleInvisibility { invisible } => {
                     self.set_invisibility(*invisible).await;
@@ -521,6 +502,7 @@ impl ZoneConnection {
                                     object_type: ObjectTypeKind::None,
                                 },
                                 player,
+                                &mut *self,
                             )
                             .await;
 
@@ -530,12 +512,16 @@ impl ZoneConnection {
                 LuaTask::AcceptQuest { id } => {
                     self.accept_quest(*id).await;
                 }
-                LuaTask::FinishQuest { id } => {
+                LuaTask::FinishQuest {
+                    id,
+                    optional_reward,
+                } => {
                     // this means "all"
                     if *id == 65535 {
                         self.finish_all_quests().await;
                     } else {
-                        self.finish_quest(*id).await;
+                        self.finish_quest(*id, optional_reward.map(|x| x as usize))
+                            .await;
                     }
                 }
                 LuaTask::GainStatusEffect {
@@ -555,6 +541,48 @@ impl ZoneConnection {
                 LuaTask::QuestSequence { id, sequence } => {
                     self.set_quest_sequence(*id, *sequence).await;
                 }
+                LuaTask::QuestVariables { id, variables } => {
+                    self.set_quest_variables(*id, *variables).await;
+                }
+                LuaTask::EventAction { id } => {
+                    let cast_time = {
+                        let game_data = self.game_data.lock();
+                        game_data.get_event_action_cast_time(*id)
+                    };
+                    let Some(cast_time) = cast_time else {
+                        tracing::warn!("Unknown EventAction {id}, skipping the interaction bar");
+                        continue;
+                    };
+                    let Some((target, handler_id)) =
+                        events.last().map(|event| (event.1.actor_id, event.1.id))
+                    else {
+                        tracing::warn!("EventAction {id} requested without an event");
+                        continue;
+                    };
+
+                    let actor_id = self.player_data.character.actor_id;
+                    self.pending_event_action = Some((*id, target, handler_id));
+                    self.actor_control_target(
+                        actor_id,
+                        target,
+                        ActorControlCategory::EventAction { unk1: 1, id: *id },
+                    )
+                    .await;
+                    self.handle
+                        .send(ToServer::EventActionTimer(
+                            self.id,
+                            actor_id,
+                            std::time::Duration::from_secs(cast_time as u64),
+                        ))
+                        .await;
+                }
+                LuaTask::QuestNotice {
+                    id,
+                    notice_id,
+                    args,
+                } => {
+                    self.send_quest_notice(*id, *notice_id, args).await;
+                }
                 LuaTask::CancelQuest { id } => {
                     self.cancel_quest(*id).await;
                 }
@@ -566,18 +594,6 @@ impl ZoneConnection {
                         self.incomplete_quest(*id).await;
                     }
                 }
-                LuaTask::AbandonContent => {
-                    // Signal to the global server to leave this content.
-                    self.handle
-                        .send(ToServer::LeaveContent(
-                            self.id,
-                            self.player_data.character.actor_id,
-                            self.old_zone_id,
-                            self.old_position,
-                            self.old_rotation,
-                        ))
-                        .await;
-                }
                 LuaTask::SetHomepoint { homepoint } => {
                     self.player_data.aetheryte.homepoint = *homepoint as i32;
 
@@ -586,13 +602,13 @@ impl ZoneConnection {
                         id: *homepoint as u32,
                     })
                     .await;
-                }
-                LuaTask::ReturnToHomepoint => {
-                    self.warp_aetheryte(
-                        self.player_data.aetheryte.homepoint as u32,
-                        &player.zone_data,
-                    )
-                    .await;
+
+                    self.handle
+                        .send(ToServer::SetHomepoint(
+                            self.player_data.character.actor_id,
+                            *homepoint as i32,
+                        ))
+                        .await;
                 }
                 LuaTask::JoinContent { id } => {
                     self.join_content(*id as u16, DutyFinderSetting::default())
@@ -676,7 +692,7 @@ impl ZoneConnection {
                     params,
                 } => {
                     if let Some(event) = events.last() {
-                        self.resume_event(event.1.id.0, *scene, *resume_id, params.clone())
+                        self.resume_event(event.1.id, *scene, *resume_id, params.clone())
                             .await;
                     } else {
                         tracing::warn!(
@@ -736,6 +752,9 @@ impl ZoneConnection {
                 LuaTask::ToServer(msg) => {
                     self.handle.send(msg.clone()).await;
                 }
+                LuaTask::GoToOldLocation { warp_type } => {
+                    self.go_to_old_location(*warp_type, &player.zone_data).await;
+                }
             }
         }
 
@@ -766,7 +785,7 @@ impl ZoneConnection {
     pub async fn reload_scripts(&mut self) {
         {
             let mut lua = self.lua.lock();
-            if let Err(err) = lua.init(self.game_data.clone()) {
+            if let Err(err) = lua.init(self.game_data.clone(), self.database.clone()) {
                 tracing::warn!("Failed to load Init.lua: {:?}", err);
             }
         }

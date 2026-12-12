@@ -30,7 +30,8 @@ These special debug commands start with `!` and are custom to Kawari.
 | `!unlockcontent <id/all>` | Unlocks the specified instanced content. The ID to use is from the InstanceContent Excel sheet. |
 | `!shortcut <id>` | Teleports to a content shortcut defined in the Lua script. |
 | `!skipintro` | Teleports you to Limsa, unlocks all features and completes all quests. |
-| `!spawnmonster <id>` | Spawn a monster for debugging. |
+| `!questraw <index\|list> <hex bytes...>` | Debugging probe: sends an `ActiveQuest` built from raw bytes (quest id little-endian first) as an `UpdateQuest` for that index, or as the whole `QuestActiveList`. |
+| `!spawnmonster <base_id> [name_id]` | Spawn a monster for debugging. The name defaults to 405 if not given. |
 | `!spectator` | Switches you to the specator camera, which can fly everywhere but still responds to collision. There's currently no way to toggle it back off. |
 | `!strikingdummy` | Summons a striking dummy at your location. |
 | `!togglemount <id>` | Toggles the unlock status of the specified mount ID. |
@@ -52,3 +53,4 @@ These special debug commands start with `!` and are custom to Kawari.
 | `!leve <id>` | Begins a debug levequest at your location. |
 | `!complete_duty` | Forcefully completes the current duty and makes the exit visible. |
 | `!aoetest <id>` | Spawns the AoE tester with a given action ID. |
+| `!delhouse` | Unconditionally deletes your personal estate from the database for testing purposes. |

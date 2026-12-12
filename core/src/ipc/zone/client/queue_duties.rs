@@ -1,10 +1,11 @@
 use binrw::binrw;
 use bitflags::bitflags;
+use serde_derive::{Deserialize, Serialize};
 
 use crate::ipc::zone::SocialListUILanguages;
 
 #[binrw]
-#[derive(Clone, Copy, Eq, PartialEq, Default)]
+#[derive(Clone, Copy, Eq, PartialEq, Default, Serialize, Deserialize)]
 pub struct DutyFinderSetting(u64);
 
 bitflags! {

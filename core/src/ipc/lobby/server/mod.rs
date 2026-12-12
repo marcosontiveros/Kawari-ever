@@ -52,6 +52,7 @@ pub enum ServerLobbyIpcData {
     GameLoginReply {
         sequence: u64,
         actor_id: ObjectId,
+        /// Content ID of the character that's logging in.'
         #[brw(pad_before = 4)]
         content_id: u64,
         #[brw(pad_before = 4)]
@@ -60,7 +61,9 @@ pub enum ServerLobbyIpcData {
         #[br(map = read_string)]
         #[bw(map = write_string)]
         token: String, // WHAT IS THIS FOR??
+        /// Port to use when connecting to the World server.
         port: u16,
+        /// Hostname to use when connecting to the World server.
         #[brw(pad_after = 16)] // garbage?
         #[br(count = 48)]
         #[brw(pad_size_to = 48)]

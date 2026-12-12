@@ -142,6 +142,14 @@ impl WorldDatabase {
                 .select(Buddy::as_select())
                 .first(&mut self.connection)
                 .unwrap();
+            // Characters made before the hunting log existed don't have a row yet
+            let hunting_log = HuntingLog::belonging_to(&found_character)
+                .select(HuntingLog::as_select())
+                .first(&mut self.connection)
+                .unwrap_or_else(|_| HuntingLog {
+                    content_id: found_character.content_id,
+                    ..Default::default()
+                });
 
             player_data = PlayerData {
                 character: found_character,
@@ -159,6 +167,7 @@ impl WorldDatabase {
                 search_info,
                 grand_company,
                 buddy,
+                hunting_log,
                 equipped_glasses_ids: inventory.equipped_glasses_ids.0.try_into().unwrap(),
                 customize,
                 ..Default::default()
@@ -222,6 +231,15 @@ impl WorldDatabase {
     }
 
     /// Commit the dynamic player data back to the database
+    /// Saves only the quest data. Much cheaper than `commit_player_data`, so it's safe to call during gameplay.
+    pub fn commit_quests(&mut self, data: &PlayerData) {
+        use models::*;
+
+        data.quest
+            .save_changes::<Quest>(&mut self.connection)
+            .unwrap();
+    }
+
     pub fn commit_player_data(&mut self, data: &PlayerData) {
         use models::*;
 
@@ -257,6 +275,11 @@ impl WorldDatabase {
             .unwrap();
         data.buddy
             .save_changes::<Buddy>(&mut self.connection)
+            .unwrap();
+        // replace_into, as older characters don't have a row yet
+        diesel::replace_into(schema::hunting_log::table)
+            .values(&data.hunting_log)
+            .execute(&mut self.connection)
             .unwrap();
         self.commit_customize(data);
     }
@@ -594,6 +617,13 @@ impl WorldDatabase {
         {
             use schema::companion::dsl::*;
             diesel::delete(companion.filter(content_id.eq(for_content_id as i64)))
+                .execute(&mut self.connection)
+                .unwrap();
+        }
+
+        {
+            use schema::hunting_log::dsl::*;
+            diesel::delete(hunting_log.filter(content_id.eq(for_content_id as i64)))
                 .execute(&mut self.connection)
                 .unwrap();
         }

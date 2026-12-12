@@ -2,13 +2,19 @@
 
 use crate::{
     ItemInfoQuery, ToServer, ZoneConnection,
-    inventory::{DesiredHousingInventoryPages, EQUIP_RESTRICTED, Storage},
+    inventory::{DesiredHousingInventoryPages, EQUIP_RESTRICTED, Item, Storage},
+    loot::roll_enemy_loot,
 };
 use kawari::{
-    common::{ContainerType, ItemOperationKind, LegacyEquipmentModelId, ObjectId, WeaponModelId},
+    common::{
+        ContainerType, HandlerId, ItemOperationKind, LegacyEquipmentModelId, LogMessageType,
+        ObjectId, WeaponModelId,
+    },
+    config::get_config,
     ipc::zone::{
-        ActorControlCategory, ContainerInfo, CurrencyInfo, Equip, ItemInfo, ItemOperation,
-        ServerZoneIpcData, ServerZoneIpcSegment,
+        ActorControlCategory, ContainerInfo, CurrencyInfo, Equip, EventLogMessage,
+        InventoryActionAck, InventoryActionAckAction, ItemInfo, ItemOperation, ServerZoneIpcData,
+        ServerZoneIpcSegment,
     },
 };
 
@@ -47,6 +53,11 @@ impl ZoneConnection {
         for (container_type, container) in (&self.player_data.inventory.clone()).into_iter() {
             self.send_container(container, container_type).await;
         }
+
+        // Key items (quest items) aren't part of the inventory iterator, send them too.
+        let key_items = self.player_data.inventory.key_items.clone();
+        self.send_container(&key_items, ContainerType::KeyItems)
+            .await;
 
         // Inform the client of dummy container states that are not implemented
         for container_type in [
@@ -226,27 +237,19 @@ impl ZoneConnection {
         self.update_class_info().await;
     }
 
-    pub async fn send_inventory_ack(&mut self, sequence: u32, action_type: u8, unk1: u8) {
-        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck {
-            sequence,
-            action_type,
-            equipped_items_inventory_type: ContainerType::Inventory0, // TODO: wrong!!
-            unk1,
-        });
-        self.send_ipc_self(ipc).await;
-        self.player_data.item_sequence += 1;
-    }
-
     pub async fn send_inventory_transaction_finish(
         &mut self,
         operation_type: ItemOperationKind,
-        unk2: u32,
+        packet_count: u8,
     ) {
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryTransactionFinish {
             sequence: self.player_data.item_sequence,
             sequence_repeat: self.player_data.item_sequence,
             operation_type,
-            unk2,
+            unk1: 0,
+            packet_count,
+            unk2: 0,
+            unk3: 0,
         });
         self.send_ipc_self(ipc).await;
         self.player_data.item_sequence += 1;
@@ -447,5 +450,91 @@ impl ZoneConnection {
                 }
             }
         }
+    }
+
+    /// Rolls the loot of a defeated enemy (by its BNpcName id) and gives it to this player.
+    ///
+    /// Retail sends this right after the EXP: ActorControlSelf 42, then for each item a
+    /// `LootMessage`, an `InventoryActionAck` and the `UpdateInventorySlot` with the new stack.
+    pub async fn gain_enemy_loot(&mut self, name_id: u32) {
+        let (enemy_name, chance) = {
+            let game_data = self.game_data.lock();
+            (
+                game_data.get_bnpc_name_english(name_id),
+                get_config().world.enemy_loot_chance,
+            )
+        };
+        let Some(enemy_name) = enemy_name else {
+            return;
+        };
+
+        let drops = roll_enemy_loot(&enemy_name, chance);
+        if drops.is_empty() {
+            return;
+        }
+
+        self.actor_control_self(ActorControlCategory::LootIncoming)
+            .await;
+
+        for drop in drops {
+            // TODO: HQ drops aren't supported yet, they're given as NQ
+            let item = {
+                let mut game_data = self.game_data.lock();
+                game_data
+                    .get_item_info(ItemInfoQuery::ById(drop.item_id))
+                    .map(|row| Item::new(&row, drop.quantity as i32))
+            };
+            let Some(item) = item else {
+                tracing::warn!("Loot item {} from {enemy_name} doesn't exist", drop.item_id);
+                continue;
+            };
+            let Some(item_info) = self.player_data.inventory.add_in_next_free_slot(item) else {
+                // TODO: retail tells you the inventory is full
+                tracing::info!("No room for loot item {} from {enemy_name}", drop.item_id);
+                continue;
+            };
+
+            let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::LootMessage {
+                kind: 3,
+                actor_id: self.player_data.character.actor_id,
+                item_id: drop.item_id,
+                quantity: drop.quantity,
+            });
+            self.send_ipc_self(ipc).await;
+
+            let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck(
+                InventoryActionAck {
+                    context_id: u32::MAX,
+                    action: InventoryActionAckAction::Discard,
+                    ..Default::default()
+                },
+            ));
+            self.send_ipc_self(ipc).await;
+
+            let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateInventorySlot(ItemInfo {
+                sequence: self.player_data.shop_sequence,
+                ..item_info
+            }));
+            self.send_ipc_self(ipc).await;
+            self.player_data.shop_sequence += 1;
+        }
+    }
+
+    pub async fn send_item_obtained_message(
+        &mut self,
+        handler_id: HandlerId,
+        item_id: u32,
+        item_quantity: u32,
+        price_per_item: u32,
+        message_type: LogMessageType,
+    ) {
+        let ipc = EventLogMessage {
+            handler_id,
+            message_type: message_type as u32,
+            params: vec![item_id, item_quantity, item_quantity * price_per_item],
+        }
+        .package()
+        .unwrap();
+        self.send_ipc_self(ipc).await;
     }
 }

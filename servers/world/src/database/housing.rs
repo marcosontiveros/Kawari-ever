@@ -1,10 +1,14 @@
 use diesel::prelude::*;
+use physis::layer::WardDivision;
 
 use super::{WorldDatabase, models, schema};
 use crate::GameData;
 use crate::database::House;
-use kawari::common::{HouseId, HousingFlag, LandData, LandFlag, PlotState, internal_housing_row};
-use kawari::ipc::zone::{OwnedHousing, PlotSize};
+use kawari::common::{
+    EstateType, HouseId, HousingFlag, LandData, LandFlag, PlotState, internal_housing_row,
+    internal_interior_style,
+};
+use kawari::ipc::zone::{ApartmentBuildingState, HousingAppealTag, OwnedHousing};
 
 impl WorldDatabase {
     pub fn find_house(&mut self, the_house_id: HouseId) -> Option<House> {
@@ -33,6 +37,11 @@ impl WorldDatabase {
             .load(&mut self.connection)
         {
             for the_house in the_houses {
+                // Skip plots that are being bid on
+                if the_house.house_type == 0 {
+                    continue;
+                }
+
                 let the_house_id: HouseId = the_house.house_id.into();
 
                 if (the_house_id.territory_type_id == zone_id)
@@ -44,16 +53,13 @@ impl WorldDatabase {
                         .unwrap_or_default();
                     let plot_number = the_house_id.unit.apartment_division_plot_index as usize;
 
-                    let internal_row = internal_housing_row(zone_id);
-
-                    let mut plot_size = PlotSize::default();
-
-                    if let Some(internal_row) = internal_row
-                        && let Some(land_sets) = game_data.get_land_sets(internal_row)
-                    {
-                        plot_size = PlotSize::from_repr(land_sets[plot_number].PlotSize)
-                            .unwrap_or_default();
-                    }
+                    let Some(plot_size) = game_data.get_plot_size(zone_id, plot_number as u32)
+                    else {
+                        tracing::warn!(
+                            "find_houses_in_ward: Unable to obtain plot size info for plot {plot_number} in zone id {zone_id}"
+                        );
+                        continue;
+                    };
 
                     let mut flags = HousingFlag::LOCKED;
                     if the_house.is_free_company {
@@ -169,23 +175,32 @@ impl WorldDatabase {
         &mut self,
         _zone_id: u16,
         _ward_number: u16,
-        _want_subdivision: bool,
+        _ward_division: WardDivision,
     ) -> Vec<kawari::ipc::zone::Furniture> {
         Vec::new()
     }
 
     // Adds a new estate to the database.
     // TODO: Free companies' estates, later on down the road.
-    pub fn add_house(&mut self, the_house_id: HouseId, for_owner_id: u64) {
+    pub fn add_house(
+        &mut self,
+        game_data: &mut GameData,
+        the_house_id: HouseId,
+        for_owner_id: u64,
+    ) {
         use schema::house::dsl::*;
         use schema::house_exterior::dsl::*;
         use schema::house_interior::dsl::*;
 
         let the_id = i64::from(the_house_id);
         let the_owner = for_owner_id as i64;
+        let the_appeal_tags = serde_json::to_string(&[HousingAppealTag::None; 3]).unwrap();
+
         let the_house = models::House {
             house_id: the_id,
             owner_id: the_owner,
+            appeal_tags: the_appeal_tags,
+            is_locked: true,
             ..Default::default()
         };
 
@@ -204,8 +219,25 @@ impl WorldDatabase {
             .execute(&mut self.connection)
             .unwrap();
 
+        // If this estate is an actual house, we need to pick an appropriate default region-specific interior.
+        let the_house_style = if the_house_id.is_house() {
+            if let Some(plot_size) = game_data.get_plot_size(
+                the_house_id.territory_type_id,
+                the_house_id.unit.apartment_division_plot_index as u32,
+            ) && let Some(the_style) =
+                internal_interior_style(the_house_id.territory_type_id, plot_size)
+            {
+                the_style
+            } else {
+                1 // Default to a small Limsa cottage interior if something goes wrong
+            }
+        } else {
+            0 // If it's not a house, we still need to set it, so we'll set it to an invalid value which isn't checked elsewhere.
+        };
+
         let the_interior = models::HouseInterior {
             house_id: the_id,
+            house_style: the_house_style,
             ..Default::default()
         };
 
@@ -288,19 +320,77 @@ impl WorldDatabase {
         }
     }
 
+    /// Sets the estate's name, displayed in EstateProfile and in the ward selection menu.
+    pub fn set_estate_name(&mut self, the_house_id: HouseId, the_name: String) {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(house_name.eq(the_name))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
+    /// Sets the estate's greeting message, displayed in EstateProfile.
+    pub fn set_estate_greeting(&mut self, the_house_id: HouseId, the_greeting: String) {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(house_greeting.eq(the_greeting))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
+    /// Sets the estate's HousingAppealTags, displayed in EstateProfile.
+    pub fn set_estate_appealtags(
+        &mut self,
+        the_house_id: HouseId,
+        the_tags: [HousingAppealTag; 3],
+    ) {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        let tags_string = serde_json::to_string(&the_tags).unwrap_or_default();
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(appeal_tags.eq(tags_string))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
+    /// Sets the estate's locked status.
+    pub fn set_estate_guest_access(&mut self, the_house_id: HouseId, locked: bool) {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(is_locked.eq(locked))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
     // Returns an OwnedHousing containing properties the given content id owns or has estates shared with.
-    pub fn find_owned_housing(&mut self, for_content_id: u64) -> OwnedHousing {
+    pub fn find_owned_housing(&mut self, for_content_id: u64, force_all: bool) -> OwnedHousing {
         use schema::house::dsl::*;
 
         let mut owned_housing = OwnedHousing::default();
 
         if let Ok(the_houses) = house
             .filter(owner_id.eq(for_content_id as i64))
-            .select(house_id)
-            .load::<i64>(&mut self.connection)
+            .select(models::House::as_select())
+            .load(&mut self.connection)
         {
             for estate in the_houses {
-                let the_house_id = HouseId::from(estate);
+                let the_house_id = HouseId::from(estate.house_id);
+
+                // If we're not forcing returning them all, skip estates that are owned but not claimed for purposes of the fake lotto
+                if !force_all && estate.house_type == 0 && !the_house_id.unit.apartment_flag {
+                    continue;
+                }
 
                 // TODO: Don't hardcode the LandFlags
                 if the_house_id.unit.apartment_flag {
@@ -321,5 +411,135 @@ impl WorldDatabase {
         }
 
         owned_housing
+    }
+
+    /// Sets the housing sequence for this estate. Used to advance the lottery state.
+    pub fn set_housing_sequence(&mut self, for_house_id: HouseId, sequence: i32) {
+        let the_id = i64::from(for_house_id);
+        use schema::house::dsl::*;
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(house_type.eq(sequence))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
+    /// Returns the appeal tags for this estate.
+    pub fn find_appeal_tags(&mut self, for_house_id: HouseId) -> [HousingAppealTag; 3] {
+        let house_details = self.find_house(for_house_id).unwrap_or_default();
+        let tags: [HousingAppealTag; 3] =
+            serde_json::from_str(&house_details.appeal_tags).unwrap_or_default();
+
+        tags
+    }
+
+    /// Returns the estate's interior style. This helps determine which zone id the server should spawn when entering a house.
+    pub fn find_estate_style(&mut self, the_house_id: HouseId) -> Option<i32> {
+        use schema::house_interior::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        if let Ok(the_style) = house_interior
+            .filter(house_id.eq(the_id))
+            .select(house_style)
+            .first::<i32>(&mut self.connection)
+        {
+            return Some(the_style);
+        }
+
+        None
+    }
+
+    pub fn find_estate_type(&mut self, the_house_id: HouseId) -> EstateType {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        if let Ok(house_info) = house
+            .filter(house_id.eq(the_id))
+            .first::<House>(&mut self.connection)
+        {
+            if the_house_id.is_house() {
+                if house_info.is_free_company {
+                    EstateType::FreeCompanyEstate
+                } else {
+                    EstateType::PersonalEstate
+                }
+            } else if the_house_id.is_apartment() {
+                EstateType::ApartmentRoom
+            } else {
+                EstateType::PersonalChambers
+            }
+        } else if the_house_id.is_apartment_lobby() {
+            EstateType::ApartmentBuilding
+        } else {
+            EstateType::Unknown
+        }
+    }
+
+    /// Returns `ApartmentBuildingState`s for both of a ward's divisions.
+    pub fn find_apartment_building_states(
+        &mut self,
+        ward_zone_id: u16,
+        ward_index: u8,
+    ) -> Option<(ApartmentBuildingState, ApartmentBuildingState)> {
+        use schema::house::dsl::*;
+
+        // Basic sanity check to ensure this zone is a housing zone and this ward is in range (0-29 since there are 30 wards)
+        if internal_housing_row(ward_zone_id).is_none() || (ward_index > 29) {
+            return None;
+        }
+
+        let mut main_apt_count = 0;
+        let mut sub_apt_count = 0;
+
+        if let Ok(the_estates) = house
+            .select(models::House::as_select())
+            .load(&mut self.connection)
+        {
+            for estate in the_estates {
+                let the_house_id = HouseId::from(estate.house_id);
+
+                // Only interested in relevant apartments here
+                if !the_house_id.is_apartment()
+                    || (the_house_id.ward_index != ward_index)
+                    || (the_house_id.territory_type_id != ward_zone_id)
+                {
+                    continue;
+                }
+
+                let in_subdivision = the_house_id.unit.apartment_division_plot_index == 1;
+
+                if in_subdivision {
+                    main_apt_count += 1;
+                } else {
+                    sub_apt_count += 1;
+                }
+            }
+
+            // Finally, set the states based on what we found.
+            // For now, we intentionally only send Isfull and None and not the full suite of `ApartmentBuildingState`s due to a client quirk:
+            // If the player DOES NOT own an apartment in this division -> the ApartmentBuildingState is treated as the enum as usual and will accept any value sent. However, due to this, it's pointless to send anything but IsFull because the client automatically changes to the IsOwn or IsOwnAndFull icon.
+            // if the player DOES own an apartment in this division -> the ApartmentBuildingState is casted to a bool and is used to determine if the apartment building is full.
+            // In the future, if a client update addresses this, then we can easily update accordingly.
+            let mut states = (ApartmentBuildingState::None, ApartmentBuildingState::None);
+            let max_apartments_per_division = 90; // Retail caps it at 90 currently, but the client understands up to 512.
+            let main_division_full = main_apt_count == max_apartments_per_division;
+            let sub_division_full = sub_apt_count == max_apartments_per_division;
+
+            states.0 = if main_division_full {
+                ApartmentBuildingState::IsFull
+            } else {
+                ApartmentBuildingState::None
+            };
+
+            states.1 = if sub_division_full {
+                ApartmentBuildingState::IsFull
+            } else {
+                ApartmentBuildingState::None
+            };
+
+            return Some(states);
+        }
+
+        None
     }
 }

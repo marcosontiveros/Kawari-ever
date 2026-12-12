@@ -12,13 +12,17 @@ use crate::{
 };
 use kawari::{
     common::{
-        ERR_INVENTORY_ADD_FAILED, HandlerId, HandlerType, ObjectTypeId, Position, cylinder_test,
+        ERR_INVENTORY_ADD_FAILED, EstateType, HandlerId, HandlerType, LandData, ObjectTypeId,
+        PlotState, Position, cylinder_test,
     },
     config::get_config,
-    ipc::chat::ChatChannelType,
-    ipc::zone::{
-        ActorControlCategory, ChatMessage, Condition, Conditions, GameMasterRank,
-        ServerNoticeFlags, ServerNoticeMessage, ServerZoneIpcData, ServerZoneIpcSegment,
+    ipc::{
+        chat::ChatChannelType,
+        zone::{
+            ActorControlCategory, ChatMessage, Condition, Conditions, GameMasterRank, House,
+            ServerNoticeFlags, ServerNoticeMessage, ServerZoneIpcData, ServerZoneIpcSegment,
+            UpdateHouse,
+        },
     },
 };
 
@@ -413,6 +417,51 @@ impl ZoneConnection {
                 .await;
                 // This ACS has to be delayed, otherwise it doesn't take effect.
                 self.hide_spectator_ui = true;
+                true
+            }
+            "!delhouse" => {
+                let owned_housing;
+                {
+                    let mut database = self.database.lock();
+                    owned_housing = database
+                        .find_owned_housing(self.player_data.character.content_id as u64, true);
+                    if !owned_housing.personal.is_empty() {
+                        database.remove_house(
+                            owned_housing.personal.id,
+                            self.player_data.character.content_id as u64,
+                        );
+                    } else {
+                        return true;
+                    }
+                }
+
+                if !owned_housing.personal.is_empty() {
+                    let plot_index = owned_housing.personal.id.unit.apartment_division_plot_index;
+
+                    let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateLandData {
+                        estate_type: EstateType::PersonalEstate,
+                        land_data: LandData::default(),
+                    });
+                    self.send_ipc_self(ipc).await;
+
+                    self.actor_control_self(ActorControlCategory::UpdateWardMapIcon {
+                        plot_index,
+                        plot_state: PlotState::UnownedLandOrApartmentsFull,
+                        estate_type: EstateType::default(),
+                    })
+                    .await;
+
+                    self.handle
+                        .send(crate::ToServer::UpdateHouseExterior(
+                            self.player_data.character.actor_id,
+                            UpdateHouse {
+                                plot_index: plot_index as u32,
+                                house: House::default(),
+                            },
+                        ))
+                        .await;
+                }
+
                 true
             }
             _ => false,

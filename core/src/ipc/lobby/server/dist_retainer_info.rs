@@ -6,6 +6,7 @@ use crate::common::{CHAR_NAME_MAX_LENGTH, read_string, write_string};
 #[derive(Debug, Clone, Default)]
 pub struct RetainerInfo {
     id: u64,
+    /// Content ID of the character that owns this retainer.
     owner_id: u64,
     slot_id: u8,
     param1: u8,

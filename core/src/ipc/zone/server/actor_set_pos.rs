@@ -11,7 +11,7 @@ pub struct ActorSetPos {
     pub rotation: f32,
     /// What kind of warp this is.
     pub warp_type: WarpType,
-    /// Argument based on `warp_type`.
+    /// Some kind of flags.
     pub arg: u8,
     /// Uses the ambient sound from this row in the TerritoryIntendedUse Excel sheet. Isn't used for anything else I think.
     pub transition_territory_filter_key: u32,

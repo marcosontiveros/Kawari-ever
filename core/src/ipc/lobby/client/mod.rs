@@ -32,6 +32,7 @@ pub enum ClientLobbyIpcData {
     },
     GameLogin {
         sequence: u64,
+        /// Content ID of the character that's logging in.
         content_id: u64,
         unk1: u32,
         unk2: u32,

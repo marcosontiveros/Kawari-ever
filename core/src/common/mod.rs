@@ -248,7 +248,7 @@ pub fn test_opcodes<Segment: crate::packet::ReadWriteIpcSegment>() {
 
 /// Helper to ensure that type `T` is written to `EXPECTED_SIZE`.
 #[cfg(test)]
-pub fn ensure_size<T: BinWrite + Default, const EXPECTED_SIZE: usize>()
+pub fn ensure_size<T, const EXPECTED_SIZE: usize>()
 where
     for<'a> T: BinWrite<Args<'a> = ()> + 'a + Default,
 {
@@ -285,10 +285,10 @@ mod tests {
     #[test]
     fn test_euler_to_direction() {
         assert_eq!(euler_to_direction((0.0, 0.0, 0.0)), 0.0);
-        assert_eq!(euler_to_direction((90.0, 0.0, 0.0)), 3.1415927);
+        assert_eq!(euler_to_direction((90.0, 0.0, 0.0)), std::f32::consts::PI);
         assert_eq!(euler_to_direction((0.0, 90.0, 0.0)), 2.0354056);
         assert_eq!(euler_to_direction((0.0, 0.0, 90.0)), 0.0);
-        assert_eq!(euler_to_direction((-90.0, 0.0, 0.0)), 3.1415927);
+        assert_eq!(euler_to_direction((-90.0, 0.0, 0.0)), std::f32::consts::PI);
         assert_eq!(euler_to_direction((0.0, -90.0, 0.0)), -2.0354056);
         assert_eq!(euler_to_direction((0.0, 0.0, -90.0)), 0.0);
     }

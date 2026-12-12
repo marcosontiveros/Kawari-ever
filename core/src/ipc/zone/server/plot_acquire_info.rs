@@ -29,7 +29,7 @@ pub struct PlotAcquireInfo {
     /// The amount of gil to be refunded. This is set if lottery_result is BidForfeited or BidLost, or if the plot is being relocated to from another one.
     pub refund_amount: u32,
     /// Unknown. Seemingly always 0xFFFFFFFF. Not read by the client.
-    pub unk2: u32,
+    pub unk1: u32,
     /// Unknown. Seemingly always 0xFFFFFFFF. Not read by the client.
-    pub unk3: u32,
+    pub unk2: u32,
 }

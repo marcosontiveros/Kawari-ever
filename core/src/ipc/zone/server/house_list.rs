@@ -1,5 +1,5 @@
 use crate::{
-    common::{HousingFlag, PlotState},
+    common::{CrestData, HouseId, HousingFlag, PlotState},
     ipc::zone::{PlotSize, WardDivisionInfo},
 };
 use binrw::binrw;
@@ -15,8 +15,8 @@ pub struct House {
     #[brw(pad_after = 1)]
     pub flags: HousingFlag,
     pub fc_id: u32,
-    pub fc_crest_id: u32,
-    pub fc_crest_id1: u32,
+    /// If an FC estate, then the crest will be the FC's. If not, then this will be the district's crest.
+    pub crest_id: CrestData,
     pub exterior: HouseExterior,
 }
 
@@ -75,16 +75,17 @@ pub struct HouseExteriorColors {
     pub fence: u8,
 }
 
+/// Sent to the client to populate a ward with house exterior details and other information.
 #[binrw]
 #[derive(Clone, Debug, Default)]
 pub struct HouseList {
-    pub land_id: u16,
-    pub ward: u16,
-    pub territory_type_id: u16,
-    pub world_id: u16,
+    /// A HouseId filled with information to identify which ward the client has entered. The server sets the apartment flag to false, the room number to 0, and the plot index to 0, so it effectively refers to plot 1 for this given ward.
+    pub ward_base_id: HouseId,
 
+    /// Information describing the state of the apartment building and which ward division the client is in.
     #[brw(pad_after = 6)] // Empty
     pub division_info: WardDivisionInfo,
 
+    /// Details describing the houses.
     pub houses: [House; 30],
 }

@@ -300,7 +300,7 @@ impl WorldDatabase {
         }
 
         player_data.grand_company.active_company =
-            GrandCompany::from_repr(character.grand_company.value as usize).unwrap_or_default();
+            GrandCompany::from_repr(character.grand_company.value as u8).unwrap_or_default();
         player_data.grand_company.company_ranks.0 = character.grand_company_ranks;
         player_data.volatile.title = character.title.value;
 

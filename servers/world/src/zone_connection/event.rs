@@ -97,8 +97,7 @@ impl ZoneConnection {
         }
 
         // Find the ENpc or EObj base ID which is used in some scripts.
-        let base_id = lua_player
-            .zone_data
+        let base_id = self
             .cached_eobj_base_ids
             .get(&actor_id.object_id.0)
             .copied()
@@ -108,6 +107,8 @@ impl ZoneConnection {
                 .get(&actor_id.object_id)
                 .copied());
 
+        let args2 = self.cached_eobj_args2.get(&actor_id.object_id).copied();
+
         // call into the event dispatcher, get the event
         let handler = dispatch_event(
             event_id,
@@ -115,6 +116,8 @@ impl ZoneConnection {
             self.game_data.clone(),
             self,
             actor_id.object_id,
+            args2,
+            self.database.clone(),
         );
 
         if let Some(handler) = handler {
@@ -174,13 +177,13 @@ impl ZoneConnection {
     /// Resumes the current event.
     pub async fn resume_event(
         &mut self,
-        event_id: u32,
+        handler_id: HandlerId,
         scene: u16,
         resume_id: u8,
         params: Vec<u32>,
     ) {
         let scene = EventResume {
-            handler_id: HandlerId(event_id),
+            handler_id,
             scene,
             resume_id,
             params,
@@ -189,7 +192,7 @@ impl ZoneConnection {
             self.send_ipc_self(ipc).await;
         } else {
             tracing::error!(
-                "Unable to package resume event {event_id}, scene {:?}!",
+                "Unable to package resume event {handler_id}, scene {:?}!",
                 scene
             );
         }

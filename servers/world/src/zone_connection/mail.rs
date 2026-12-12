@@ -7,7 +7,7 @@ use crate::{
     inventory::{CrystalKind, CurrencyKind, Item},
 };
 use kawari::{
-    common::{INVENTORY_ACTION_ACK_SHOP, LogMessageType},
+    common::LogMessageType,
     ipc::zone::{
         ActorControlCategory, AttachedItemInfo, LetterPreview, LetterType, MAX_ATTACHMENTS,
         MAX_FRIEND_LETTERS, MAX_MAIL, MAX_MAIL_ATTACHMENTS_STORAGE, MAX_REWARD_LETTERS,
@@ -227,8 +227,6 @@ impl ZoneConnection {
 
         if need_to_send_inventory {
             self.send_inventory().await;
-            self.send_inventory_ack(u32::MAX, INVENTORY_ACTION_ACK_SHOP, 0)
-                .await;
         }
 
         self.send_letter_update(send_opcode, 0, 0, items_taken_by_attachments)
@@ -369,8 +367,13 @@ impl ZoneConnection {
             .filter(|i| i.item_id != 0 && i.item_quantity > 0)
             .count();
         if amount_taken == 0 {
-            self.actor_control_self(ActorControlCategory::LogMessage2 {
+            self.actor_control_self(ActorControlCategory::LogMessage {
                 log_message: LogMessageType::UnableToAcceptAttachmentInventoryFull as u32,
+                param1: 0,
+                param2: 0,
+                param3: 0,
+                param4: 0,
+                param5: 0,
             })
             .await;
             tracing::warn!(
@@ -392,8 +395,6 @@ impl ZoneConnection {
 
         // Taking attachments can put items literally anywhere, so a full inventory sync is needed.
         self.send_inventory().await;
-        self.send_inventory_ack(u32::MAX, INVENTORY_ACTION_ACK_SHOP, 0)
-            .await;
 
         // If only some of the items could be taken, notify the client and then send the letter update.
         let remaining_items = attachments
@@ -403,8 +404,13 @@ impl ZoneConnection {
             .count();
 
         if amount_taken < remaining_items {
-            self.actor_control_self(ActorControlCategory::LogMessage2 {
+            self.actor_control_self(ActorControlCategory::LogMessage {
                 log_message: LogMessageType::UnableToAcceptAttachmentInventoryFull as u32,
+                param1: 0,
+                param2: 0,
+                param3: 0,
+                param4: 0,
+                param5: 0,
             })
             .await;
             tracing::warn!(

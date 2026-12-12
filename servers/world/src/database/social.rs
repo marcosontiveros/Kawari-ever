@@ -231,7 +231,7 @@ impl WorldDatabase {
             unk1: [0; 26],
             world_id: config.world.world_id,
             comment,
-            unk2: [0; 157],
+            unk2: [0; 156],
             grand_company_rank,
             unk3: [0; 2],
             classjob_levels,
