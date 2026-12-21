@@ -828,6 +828,8 @@ pub enum LogMessageType {
     EstateNameChanged = 3380,
     /// "Greeting updated.", used when updating an estate's greeting message.
     GreetingUpdated = 3381,
+    /// "Guest access settings changed."
+    GuestAccessSettingsChanged = 3388,
     /// "Unable to execute command. You are not authorized to purchase land."
     NotAuthorizedToPurchasePlot = 3392,
     /// "This plot of land is not yet ready for purchase."
