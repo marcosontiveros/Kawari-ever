@@ -459,6 +459,7 @@ pub struct House {
     pub owner_id: i64,
     pub is_free_company: bool,
     pub is_locked: bool,
+    pub friend_teleportable: bool,
     pub house_type: i32,
     pub house_name: String,
     pub house_greeting: String,

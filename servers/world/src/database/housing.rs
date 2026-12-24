@@ -375,6 +375,22 @@ impl WorldDatabase {
             .unwrap();
     }
 
+    /// Sets the estate's friend teleportable status. This is different from simply having a mini-aetheryte on the premesis.
+    pub fn set_estate_friend_teleportable(
+        &mut self,
+        the_house_id: HouseId,
+        friends_can_teleport: bool,
+    ) {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(friend_teleportable.eq(friends_can_teleport))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
     // Returns an OwnedHousing containing properties the given content id owns or has estates shared with.
     pub fn find_owned_housing(&mut self, for_content_id: u64, force_all: bool) -> OwnedHousing {
         use schema::house::dsl::*;
