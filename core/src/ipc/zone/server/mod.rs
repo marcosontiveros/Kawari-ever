@@ -95,7 +95,7 @@ pub use free_company::FcHierarchy;
 
 mod actor_move;
 use crate::common::{
-    DeepDungeonRoomFlag, HandlerId, LONG_COMMENT_MAX_LENGTH, ObjectTypeId, Position,
+    DeepDungeonRoomFlag, HandlerId, HouseId, LONG_COMMENT_MAX_LENGTH, ObjectTypeId, Position,
     SHORT_COMMENT_MAX_LENGTH, read_packed_position, read_quantized_rotation, write_packed_position,
     write_quantized_rotation,
 };
@@ -1536,6 +1536,27 @@ pub enum ServerZoneIpcData {
     HousingEstateRightsholders(HousingEstateRightsholders),
     LogMessageTextParameters(LogMessageTextParameters),
     LogMessageTargetTextParameters(LogMessageTargetTextParameters),
+    AvailableFriendEstateTeleports {
+        /// The friend's content id.
+        content_id: u64,
+        /// Their free company estate.
+        free_company: HouseId,
+        /// Their personal estate.
+        personal: HouseId,
+        /// Their apartment.
+        apartment: HouseId,
+        /// Booleans indicating if the above estates are enterable.
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        free_company_access: bool,
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        personal_access: bool,
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        #[brw(pad_after = 5)] // Probably padding/junk, observed as all zeroes
+        apartment_access: bool,
+    },
 }
 
 #[cfg(test)]

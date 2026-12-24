@@ -2045,6 +2045,23 @@ async fn process_packet(
                                             .await;
                                     }
                                 }
+                                ClientTriggerCommand::RequestAvailableFriendEstateTeleports {
+                                    friend_content_id,
+                                } => {
+                                    // TODO: Fill this in, in an upcoming PR
+                                    let ipc = ServerZoneIpcSegment::new(
+                                        ServerZoneIpcData::AvailableFriendEstateTeleports {
+                                            content_id: friend_content_id,
+                                            free_company: Default::default(),
+                                            personal: Default::default(),
+                                            apartment: Default::default(),
+                                            free_company_access: false,
+                                            personal_access: false,
+                                            apartment_access: false,
+                                        },
+                                    );
+                                    connection.send_ipc_self(ipc).await;
+                                }
                                 _ => {
                                     // inform the server of our trigger, it will handle sending it to other clients
                                     connection

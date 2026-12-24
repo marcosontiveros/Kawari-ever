@@ -101,6 +101,10 @@ pub enum ClientTriggerCommand {
         decline_teleport: bool,
     },
 
+    /// The player requests teleportable estates that belong to a friend.
+    #[brw(magic = 210u32)]
+    RequestAvailableFriendEstateTeleports { friend_content_id: u64 },
+
     /// Examine menu option on characters.
     #[brw(magic = 300u32)]
     ExamineCharacter { target_actor_id: ObjectId },

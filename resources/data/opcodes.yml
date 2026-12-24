@@ -855,6 +855,10 @@ ServerZoneIpcType:
   comment: Sent to the client when they successfully change any estate rightsholders settings or add a new tenant to the estate.
   opcode: 593
   size: 64
+- name: AvailableFriendEstateTeleports
+  comment: Sent when the client requests a friend's estates that are open for teleports.
+  opcode: 747
+  size: 40
 ClientZoneIpcType:
 - name: InitRequest
   comment: Sent by the client when they successfully initialize with the server, and they need several bits of information (e.g. what zone to load.)
