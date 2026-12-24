@@ -103,7 +103,10 @@ pub enum ClientTriggerCommand {
 
     /// The player requests teleportable estates that belong to a friend.
     #[brw(magic = 210u32)]
-    RequestAvailableFriendEstateTeleports { friend_content_id: u64 },
+    RequestAvailableFriendEstateTeleports {
+        #[br(map = |x: u64| x.rotate_left(32))]
+        friend_content_id: u64,
+    },
 
     /// Examine menu option on characters.
     #[brw(magic = 300u32)]
