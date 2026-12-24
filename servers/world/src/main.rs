@@ -2048,16 +2048,62 @@ async fn process_packet(
                                 ClientTriggerCommand::RequestAvailableFriendEstateTeleports {
                                     friend_content_id,
                                 } => {
-                                    // TODO: Fill this in, in an upcoming PR
+                                    let mut free_company = Default::default();
+                                    let mut personal = Default::default();
+                                    let mut apartment = Default::default();
+                                    let mut free_company_access = false;
+                                    let mut personal_access = false;
+                                    let mut apartment_access = false;
+                                    {
+                                        let mut database = connection.database.lock();
+                                        if !database.are_friends(
+                                            connection.player_data.character.content_id,
+                                            friend_content_id as i64,
+                                        ) {
+                                            tracing::warn!(
+                                                "Player {} asked for available estates for character {}, but they aren't friends!",
+                                                connection.player_data.character.content_id as u64,
+                                                friend_content_id
+                                            );
+                                        } else {
+                                            let owned_housing = database
+                                                .find_owned_housing(friend_content_id, true);
+
+                                            if let Some(fc_details) =
+                                                database.find_house(owned_housing.free_company.id)
+                                                && fc_details.friend_teleportable
+                                            {
+                                                free_company = owned_housing.free_company.id;
+                                                free_company_access = !fc_details.is_locked;
+                                            }
+
+                                            if let Some(personal_details) =
+                                                database.find_house(owned_housing.personal.id)
+                                                && personal_details.friend_teleportable
+                                            {
+                                                personal = owned_housing.personal.id;
+                                                personal_access = !personal_details.is_locked;
+                                            }
+
+                                            if let Some(apartment_details) =
+                                                database.find_house(owned_housing.apartment.id)
+                                                && apartment_details.friend_teleportable
+                                            {
+                                                apartment = owned_housing.apartment.id;
+                                                apartment_access = !apartment_details.is_locked
+                                            }
+                                        }
+                                    }
+
                                     let ipc = ServerZoneIpcSegment::new(
                                         ServerZoneIpcData::AvailableFriendEstateTeleports {
                                             content_id: friend_content_id,
-                                            free_company: Default::default(),
-                                            personal: Default::default(),
-                                            apartment: Default::default(),
-                                            free_company_access: false,
-                                            personal_access: false,
-                                            apartment_access: false,
+                                            free_company,
+                                            personal,
+                                            apartment,
+                                            free_company_access,
+                                            personal_access,
+                                            apartment_access,
                                         },
                                     );
                                     connection.send_ipc_self(ipc).await;
