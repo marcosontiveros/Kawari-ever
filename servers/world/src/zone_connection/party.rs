@@ -217,7 +217,7 @@ impl ZoneConnection {
             account_id,
             content_id,
             starter_actor_id,
-            unk: 0x5B,
+            world_id: self.config.world_id,
             duration,
             starter_name,
         });

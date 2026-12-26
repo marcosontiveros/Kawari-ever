@@ -998,6 +998,14 @@ pub enum ActorControlCategory {
         slot: u32,
     },
 
+    /// Unknown purpose. Seen when vacating/destroying an apartment.
+    #[brw(magic = 1023u32)]
+    UnkHousingRelated1,
+
+    /// Unknown purpose. Seen when both buying and destroying an apartment.
+    #[brw(magic = 1024u32)]
+    UnkHousingRelated2,
+
     /// The server sets the interior settings for an observing client.
     #[brw(magic = 1034u32)]
     InteriorSettingsForObserver {

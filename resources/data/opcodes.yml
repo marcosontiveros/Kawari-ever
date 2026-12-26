@@ -871,6 +871,10 @@ ServerZoneIpcType:
   comment: Sent to the client when they successfully change any estate rightsholders settings or add a new tenant to the estate.
   opcode: 593
   size: 64
+- name: AvailableFriendEstateTeleports
+  comment: Sent when the client requests a friend's estates that are open for teleports.
+  opcode: 747
+  size: 40
 ClientZoneIpcType:
 - name: InitRequest
   comment: Sent by the client when they successfully initialize with the server, and they need several bits of information (e.g. what zone to load.)
@@ -1360,9 +1364,13 @@ ClientZoneIpcType:
   comment: Sent when the client changes their estate interior in the 'Remodel Interior' menu.
   opcode: 182
   size: 48
+- name: EventReturnHandler8WithString
+  comment: Sent when the client returns from an event like EventReturnHandler8, except a string is also provided in addition to result values. Seen at least when the client purchases an apartment from an Apartment Caretaker.
+  opcode: 410
+  size: 72
 ServerLobbyIpcType:
 - name: NackReply
-  comment: Sent by the server to indicate an lobby error occured.
+  comment: Sent by the server to indicate an lobby error occurred.
   opcode: 2
   size: 536
 - name: LoginReply

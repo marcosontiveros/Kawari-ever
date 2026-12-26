@@ -1,5 +1,5 @@
 use binrw::binrw;
-use physis::savedata::chardat::CustomizeData;
+use physis::savedata::chardat::ARealmRebornCustomizeData;
 use strum_macros::{Display, EnumIter, FromRepr};
 
 use crate::common::{
@@ -310,7 +310,7 @@ pub struct CommonSpawn {
     #[bw(map = write_string)]
     pub name: String,
     /// Customization data for humanoid characters.
-    pub look: CustomizeData,
+    pub look: ARealmRebornCustomizeData,
     /// Their short Free Company tag.
     #[br(count = 6)]
     #[brw(pad_size_to = 6)]

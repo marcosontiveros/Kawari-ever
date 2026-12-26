@@ -13,6 +13,11 @@ impl WorldDatabase {
             .unwrap_or_default()
     }
 
+    pub fn are_friends(&mut self, for_content_id: i64, prospective_friend: i64) -> bool {
+        self.get_friend_content_ids(for_content_id)
+            .contains(&prospective_friend)
+    }
+
     // TODO: Fix the HACK below.
     // HACK: For the moment we don't support this bitfield "unk2" in SocialList, and for the friend list to work correctly, we need to set a flag of 32 for the invite sender (waiting for friend approval) while the invitee needs 48 (waiting for approval + "accepted" (16) which makes no sense, since the invitee has yet to respond, but it's what the client wants).
     pub fn friend_request_pending_status(&mut self, for_content_id: i64) -> u8 {

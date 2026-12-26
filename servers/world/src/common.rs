@@ -252,6 +252,8 @@ pub enum FromServer {
     ChatDiceRoll(ObjectId, ChatDiceRollResult),
     /// Inform the zone connection that someone (or their own player) in the vicinity sent a dice roll.
     ZoneDiceRoll(ObjectId, Position, ZoneDiceRollResult),
+    /// Inform the zone connection if it's okay to vacate their apartment (no instance of it found).
+    VacateApartmentReply(bool),
 }
 
 #[derive(Debug, Clone)]
@@ -508,6 +510,10 @@ pub enum ToServer {
     SetHomepoint(ObjectId, i32),
     /// The client updated their housing exterior and people in the ward need to know about it.
     UpdateHouseExterior(ObjectId, UpdateHouse),
+    /// The client initiated apartment destruction and we need to ensure nobody is left inside (i.e., there's no instance with their HouseId).
+    IsOkToVacateApartment(ClientId, InstanceQuery),
+    /// The client performed an action that updates the apartment building in a ward.
+    ApartmentBuildingUpdated(ObjectId, InstanceQuery, u16, bool, bool),
 }
 
 #[derive(Clone, Debug)]

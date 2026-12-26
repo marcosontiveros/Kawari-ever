@@ -53,6 +53,8 @@ impl WorldDatabase {
                 "house_style",
                 "INTEGER NOT NULL DEFAULT 0",
             ),
+            // Added upstream on December 23, 2026 (friend estate teleports)
+            ("house", "friend_teleportable", "BOOL NOT NULL DEFAULT 0"),
         ];
 
         #[derive(QueryableByName)]

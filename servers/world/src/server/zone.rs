@@ -29,10 +29,10 @@ use kawari::{
     common::{
         CharacterMode, DUEL_RANGE, DistanceRange, DropIn, DropInLayer, DropInObjectData,
         ENTRANCE_CIRCLE_IDS, EOBJ_EXIT, EOBJ_HOUSING_ENTRANCE, EOBJ_SHORTCUT,
-        EOBJ_SHORTCUT_EXPLORER_MODE, EventState, GimmickRectTriggerType, HandlerType, ObjectId,
-        Position, TerritoryIntendedUse, WARP_DELAY, cylinder_test, euler_to_direction,
-        internal_apartment_lobby_zone_id, internal_apartment_zone_id, internal_fc_chamber_zone_id,
-        internal_housing_row,
+        EOBJ_SHORTCUT_EXPLORER_MODE, EstateType, EventState, GimmickRectTriggerType, HandlerType,
+        ObjectId, PlotState, Position, TerritoryIntendedUse, WARP_DELAY, cylinder_test,
+        euler_to_direction, internal_apartment_lobby_zone_id, internal_apartment_zone_id,
+        internal_fc_chamber_zone_id, internal_housing_row,
     },
     config::get_config,
     ipc::zone::{
@@ -1648,6 +1648,66 @@ pub fn handle_zone_messages(
                 FromServer::PacketSegment(ipc, ObjectId::default()),
                 DestinationNetwork::ZoneClients,
             );
+
+            true
+        }
+        ToServer::IsOkToVacateApartment(from_id, instance_query) => {
+            if !matches!(instance_query, InstanceQuery::House { .. }) {
+                return true;
+            }
+
+            let mut network = network.lock();
+            let data = data.lock();
+
+            let mut okay_to_vacate = true;
+
+            for instance in &data.instances {
+                if instance.query == *instance_query {
+                    okay_to_vacate = false;
+                    break;
+                }
+            }
+
+            let msg = FromServer::VacateApartmentReply(okay_to_vacate);
+            network.send_to(*from_id, msg, DestinationNetwork::ZoneClients);
+
+            true
+        }
+        ToServer::ApartmentBuildingUpdated(
+            from_actor_id,
+            instance_query,
+            zone_id,
+            building_is_full,
+            is_subdivision,
+        ) => {
+            if !matches!(instance_query, InstanceQuery::Ward { .. }) {
+                return true;
+            }
+
+            let mut network = network.lock();
+            let data = data.lock();
+
+            for instance in &data.instances {
+                if (instance.zone.id == *zone_id) && (instance.query == *instance_query) {
+                    let msg =
+                        FromServer::ActorControlSelf(ActorControlCategory::UpdateWardMapIcon {
+                            plot_index: if *is_subdivision { 129 } else { 128 }, // Apartment buildings always use these plot numbers.
+                            plot_state: if *building_is_full {
+                                PlotState::UnownedLandOrApartmentsFull
+                            } else {
+                                PlotState::NoneOrApartmentsOpen
+                            },
+                            estate_type: EstateType::ApartmentBuilding,
+                        });
+                    network.send_to_instance(
+                        *from_actor_id,
+                        instance,
+                        msg,
+                        DestinationNetwork::ZoneClients,
+                    );
+                    break;
+                }
+            }
 
             true
         }

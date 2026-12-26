@@ -288,6 +288,7 @@ diesel::table! {
         owner_id -> BigInt,
         is_free_company -> Bool,
         is_locked -> Bool,
+        friend_teleportable -> Bool,
         house_type -> Integer,
         house_name -> Text,
         house_greeting -> Text,

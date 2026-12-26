@@ -14,6 +14,7 @@ Pruebas pendientes para la próxima sesión: daño nuevo, críticos/fallos/parad
 - [ ] Quitar el vigilante temporal (`servers/world/src/server/watchdog.rs`) cuando se confirme lo anterior.
 
 - [ ] **Fusión con Kawari original (12 de diciembre).** Upstream corrigió los opcodes de eventos: el 453 (respuesta con hasta 4 resultados) es un EventReturn, no un EventYield. Nuestras quests (108, 111, 311, 313, 462, 463, 663) ahora atienden esas respuestas en `onReturn` y en `onYield` (`ANSWER_SCENES` + `onAnswer`). Los warps usan `WarpBuilder` (se quitaron `change_territory` y `change_territory_pop_range`). Probar de nuevo: aceptar y completar quests, la intro de Limsa (108, 109) y Making a Name (111).
+- [ ] **Fusión con Kawari original (24 de diciembre).** Trae apartments (comprar con el Apartment Caretaker, destruir, listas), friend teleport a estates, el menú de guest access y las appeal tags. La columna nueva `house.friend_teleportable` se agrega sola a bases de datos viejas. Probar: que el personaje cargue bien y, si se usa housing, comprar un apartment.
 
 ## Misiones
 

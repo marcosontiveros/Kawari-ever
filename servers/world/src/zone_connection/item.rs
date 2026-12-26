@@ -2,7 +2,10 @@
 
 use crate::{
     ItemInfoQuery, ToServer, ZoneConnection,
-    inventory::{DesiredHousingInventoryPages, EQUIP_RESTRICTED, Item, Storage},
+    inventory::{
+        CurrencyKind, CurrencyStorage, DesiredHousingInventoryPages, EQUIP_RESTRICTED, Item,
+        Storage,
+    },
     loot::roll_enemy_loot,
 };
 use kawari::{
@@ -536,5 +539,35 @@ impl ZoneConnection {
         .package()
         .unwrap();
         self.send_ipc_self(ipc).await;
+    }
+
+    pub async fn gil_spent_on_purchase(&mut self, cost: i32) -> bool {
+        if cost > self.player_data.inventory.currency.gil.quantity {
+            self.send_eventlogmessage(None, LogMessageType::PlotBidInsufficientGil, None)
+                .await;
+            return false;
+        }
+
+        self.player_data.inventory.currency.gil.quantity -= cost;
+        self.player_data.shop_sequence += 1;
+
+        let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::UpdateInventorySlot(ItemInfo {
+            sequence: self.player_data.shop_sequence,
+            container: ContainerType::Currency,
+            slot: CurrencyStorage::get_slot_for_id(CurrencyKind::Gil),
+            quantity: self.player_data.inventory.currency.gil.quantity,
+            item_id: CurrencyKind::Gil as u32,
+            ..Default::default()
+        }));
+        self.send_ipc_self(ipc).await;
+
+        let ipc =
+            ServerZoneIpcSegment::new(ServerZoneIpcData::InventoryActionAck(InventoryActionAck {
+                action: InventoryActionAckAction::Discard,
+                ..Default::default()
+            }));
+        self.send_ipc_self(ipc).await;
+
+        true
     }
 }

@@ -105,6 +105,8 @@ pub enum PlotSize {
     Medium = 1,
     /// Large housing plot.
     Large = 2,
+    /// An apartment building. This mainly exists for Kawari because we can't easily cast between PlotSize and EstateType (see the EstateProfile opcode).
+    ApartmentBuilding = 5,
 }
 
 /// Represents the purchase system used for a plot.

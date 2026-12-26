@@ -8,7 +8,9 @@ use kawari::common::{
     EstateType, HouseId, HousingFlag, LandData, LandFlag, PlotState, internal_housing_row,
     internal_interior_style,
 };
-use kawari::ipc::zone::{ApartmentBuildingState, HousingAppealTag, OwnedHousing};
+use kawari::ipc::zone::{
+    ApartmentBuildingState, ApartmentListEntry, HousingAppealTag, OwnedHousing,
+};
 
 impl WorldDatabase {
     pub fn find_house(&mut self, the_house_id: HouseId) -> Option<House> {
@@ -373,6 +375,22 @@ impl WorldDatabase {
             .unwrap();
     }
 
+    /// Sets the estate's friend teleportable status. This is different from simply having a mini-aetheryte on the premesis.
+    pub fn set_estate_friend_teleportable(
+        &mut self,
+        the_house_id: HouseId,
+        friends_can_teleport: bool,
+    ) {
+        use schema::house::dsl::*;
+        let the_id = i64::from(the_house_id);
+
+        diesel::update(house)
+            .filter(house_id.eq(the_id))
+            .set(friend_teleportable.eq(friends_can_teleport))
+            .execute(&mut self.connection)
+            .unwrap();
+    }
+
     // Returns an OwnedHousing containing properties the given content id owns or has estates shared with.
     pub fn find_owned_housing(&mut self, for_content_id: u64, force_all: bool) -> OwnedHousing {
         use schema::house::dsl::*;
@@ -475,6 +493,52 @@ impl WorldDatabase {
         }
     }
 
+    /// Returns the first open apartment room number in a given ward & division, or None if the building is full.
+    pub fn find_first_vacant_apartment(
+        &mut self,
+        ward_zone_id: u16,
+        ward_index: u8,
+        want_subdivision: bool,
+    ) -> Option<u16> {
+        use schema::house::dsl::*;
+
+        // Basic sanity check to ensure this zone is a housing zone and this ward is in range (0-29 since there are 30 wards)
+        if internal_housing_row(ward_zone_id).is_none() || (ward_index > 29) {
+            return None;
+        }
+
+        let mut found_apartments = Vec::new();
+
+        if let Ok(the_estates) = house
+            .select(models::House::as_select())
+            .load(&mut self.connection)
+        {
+            // First, find all of the apartments in this division.
+            for estate in the_estates {
+                let the_house_id = HouseId::from(estate.house_id);
+                let in_subdivision = the_house_id.unit.apartment_division_plot_index == 1;
+
+                if !the_house_id.is_apartment()
+                    || (the_house_id.ward_index != ward_index)
+                    || (the_house_id.territory_type_id != ward_zone_id)
+                    || (in_subdivision && !want_subdivision)
+                {
+                    continue;
+                }
+                found_apartments.push(the_house_id.room_number);
+            }
+
+            // Finally, if possible, report the first open room. If every room is taken/found, `.find` will return None.
+            let room_numbers: [u16; 90] = std::array::from_fn(|i| (i + 1) as u16); // Room numbers always start from 1, room 0 is the lobby.
+            return room_numbers
+                .iter()
+                .find(|number| !found_apartments.contains(number))
+                .copied();
+        }
+
+        None
+    }
+
     /// Returns `ApartmentBuildingState`s for both of a ward's divisions.
     pub fn find_apartment_building_states(
         &mut self,
@@ -541,5 +605,65 @@ impl WorldDatabase {
         }
 
         None
+    }
+
+    /// Returns a Vec of `ApartmentListEntry` for a given ward and division. Used to build an ApartmentList.
+    pub fn find_apartments_in_ward(
+        &mut self,
+        game_data: &mut GameData,
+        ward_zone_id: u16,
+        ward_index: u8,
+        starting_room_index: u16,
+        want_subdivision: bool,
+    ) -> Vec<ApartmentListEntry> {
+        use schema::house::dsl::*;
+
+        let mut division_apartments = vec![ApartmentListEntry::default(); 90];
+
+        if let Ok(the_estates) = house
+            .select(models::House::as_select())
+            .load(&mut self.connection)
+        {
+            for estate in the_estates {
+                let the_house_id = HouseId::from(estate.house_id);
+
+                let in_subdivision = the_house_id.unit.apartment_division_plot_index == 1;
+
+                if !the_house_id.is_apartment()
+                    || (the_house_id.ward_index != ward_index)
+                    || (the_house_id.territory_type_id != ward_zone_id)
+                    || (want_subdivision && !in_subdivision)
+                {
+                    continue;
+                }
+
+                let resident_online_status_mask =
+                    self.determine_online_status_mask(estate.owner_id);
+                let player_info = self.get_player_entry(game_data, estate.owner_id);
+                let housing_appeal = self.find_appeal_tags(the_house_id);
+
+                let room_index = (the_house_id.room_number as usize).saturating_sub(1); // Room number minus 1 since they start at 1
+                division_apartments[room_index] = ApartmentListEntry {
+                    resident_online_status_mask,
+                    resident_zone_id: player_info.zone_id,
+                    visitors_permitted: !estate.is_locked,
+                    housing_appeal,
+                    resident_name: player_info.name.clone(),
+                    apartment_description: estate.house_greeting,
+                    ..Default::default()
+                };
+            }
+        }
+
+        let starting_index = (starting_room_index as usize).saturating_sub(1);
+        if starting_index < division_apartments.len() {
+            return division_apartments[starting_index..]
+                .iter()
+                .take(ApartmentListEntry::COUNT)
+                .cloned()
+                .collect();
+        }
+
+        vec![ApartmentListEntry::default(); ApartmentListEntry::COUNT]
     }
 }

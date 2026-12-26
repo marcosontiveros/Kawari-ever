@@ -61,7 +61,7 @@ Address to listen for new connections on.
 
 ```yaml
 admin:
-  listen_address: 0.0.0
+  listen_address: 0.0.0.0
 ```
 
 ### `server_name`

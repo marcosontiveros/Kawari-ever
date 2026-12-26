@@ -1,10 +1,10 @@
 use physis::{
     race::{Gender, Race, Tribe},
-    savedata::chardat::CustomizeData,
+    savedata::chardat::ARealmRebornCustomizeData,
 };
 use serde_json::{Value, json};
 
-pub fn customize_data_to_json(customize: &CustomizeData) -> Value {
+pub fn customize_data_to_json(customize: &ARealmRebornCustomizeData) -> Value {
     json!([
         (customize.race as u8).to_string(),
         (customize.gender as u8).to_string(),
@@ -35,8 +35,8 @@ pub fn customize_data_to_json(customize: &CustomizeData) -> Value {
     ])
 }
 
-pub fn customize_data_from_json(json: &Value) -> CustomizeData {
-    CustomizeData {
+pub fn customize_data_from_json(json: &Value) -> ARealmRebornCustomizeData {
+    ARealmRebornCustomizeData {
         race: Race::from_repr(json[0].as_str().unwrap().parse::<u8>().unwrap()).unwrap(),
         gender: Gender::from_repr(json[1].as_str().unwrap().parse::<u8>().unwrap()).unwrap(),
         age: json[2].as_str().unwrap().parse::<u8>().unwrap(),

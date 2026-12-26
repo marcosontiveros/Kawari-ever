@@ -1,5 +1,5 @@
 use kawari::common::EquipDisplayFlag;
-use physis::savedata::chardat::CustomizeData;
+use physis::savedata::chardat::ARealmRebornCustomizeData;
 use serde_derive::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use strum_macros::FromRepr;
@@ -36,7 +36,7 @@ pub struct ClientSelectData {
     /// Index into the ContentFinderCondition Excel sheet (presumably). But if != 0, then it does special things to the Lobby screen.
     /// The most notable is if your character can be remade, it says "Your character is currently bound by duty..."
     pub content_finder_condition: i32,
-    pub customize: CustomizeData,
+    pub customize: ARealmRebornCustomizeData,
     pub model_main_weapon: u64,
     pub model_sub_weapon: i32,
     pub model_ids: Vec<u32>,

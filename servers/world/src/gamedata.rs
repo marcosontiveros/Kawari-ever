@@ -75,7 +75,7 @@ use physis::excel::Sheet;
 use physis::layer::WardDivision;
 use physis::race::{Gender, Race, Tribe};
 use physis::resource::{Resource, ResourceResolver, SqPackResource, UnpackedResource};
-use physis::savedata::chardat::CustomizeData;
+use physis::savedata::chardat::ARealmRebornCustomizeData;
 
 use kawari::common::{
     ActionCategory, FateRule, GimmickAccessorType, HandlerId, InstanceContentType,
@@ -827,13 +827,16 @@ impl GameData {
     }
 
     /// Grabs needed BattleNPC information such as their model id and more.
-    pub fn find_bnpc(&mut self, id: u32) -> Option<(u16, u8, CustomizeData, u8, u16, u16)> {
+    pub fn find_bnpc(
+        &mut self,
+        id: u32,
+    ) -> Option<(u16, u8, ARealmRebornCustomizeData, u8, u16, u16)> {
         let bnpc_row = self.bnpc_base_sheet.row(id)?;
         let model_row_id = bnpc_row.ModelChara;
         let customize_row_id = bnpc_row.BNpcCustomize;
         let customize_row = self.bnpc_customize_sheet.row(customize_row_id as u32)?;
 
-        let customize = CustomizeData {
+        let customize = ARealmRebornCustomizeData {
             race: Race::from_repr(customize_row.Race).unwrap(),
             gender: Gender::from_repr(customize_row.Gender).unwrap(),
             age: customize_row.BodyType,
@@ -873,11 +876,11 @@ impl GameData {
     }
 
     /// Grabs needed EventNpc information such as their name, model id and more.
-    pub fn find_enpc(&mut self, id: u32) -> Option<(u16, CustomizeData, u16, u16)> {
+    pub fn find_enpc(&mut self, id: u32) -> Option<(u16, ARealmRebornCustomizeData, u16, u16)> {
         let row = self.enpc_base_sheet.row(id)?;
         let model_row_id = row.ModelChara;
 
-        let customize = CustomizeData {
+        let customize = ARealmRebornCustomizeData {
             race: Race::from_repr(row.Race).unwrap(),
             gender: Gender::from_repr(row.Gender).unwrap(),
             age: row.BodyType,

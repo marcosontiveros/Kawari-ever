@@ -1,21 +1,100 @@
-use std::cmp::Ordering;
-
 use axum::extract::Path;
 use axum::http::header::USER_AGENT;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Router, routing::get};
+use kawari::config::Config;
 use kawari::config::get_config;
 use kawari::constants::{SUPPORTED_BOOT_VERSION, SUPPORTED_EXPAC_VERSIONS, SUPPORTED_GAME_VERSION};
-use kawari_patch::list_patch_files;
 use physis::Version;
 use physis::patchlist::{PatchEntry, PatchList, PatchListType};
+use sha1_smol::Sha1;
+use std::{cmp::Ordering, fs::read_dir, path::PathBuf};
+use tokio::task::JoinSet;
 use tower_http::services::ServeDir;
 
 const BOUNDARY_ID: &str = "477D80B1_38BC_41d4_8B48_5273ADB89CAC";
 const BOOT_ID: &str = "2b5cbc63";
 const GAME_ID: &str = "4e9232b";
+
+pub async fn list_patch_files(
+    subdirectory: &str,
+    game_version: &Version<'_>,
+    config: &Config,
+) -> Vec<(String, u64, String)> {
+    let dir_path: PathBuf = [config.patch.patches_location.as_str(), subdirectory]
+        .iter()
+        .collect();
+    // If the dir doesn't exist, pretend there is no patch files
+    let Ok(dir) = read_dir(&dir_path) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<_> = dir.flatten().collect();
+    entries.sort_by_key(|dir| dir.path());
+    let mut game_patches: Vec<_> = entries
+        .into_iter()
+        .flat_map(|entry| {
+            let Ok(meta) = entry.metadata() else {
+                return vec![];
+            };
+            if meta.is_dir() {
+                return vec![];
+            }
+            if meta.is_file() && entry.file_name().to_str().unwrap().contains(".patch") {
+                return vec![entry.path()];
+            }
+            vec![]
+        })
+        .collect();
+    game_patches.sort_by(|a, b| {
+        // Ignore H/D in front of filenames
+        let a_path = a
+            .as_path()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        if a_path.starts_with("H") {
+            return Ordering::Less;
+        }
+        let b_path = b
+            .as_path()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        a_path.partial_cmp(&b_path).unwrap()
+    }); // ensure we're actually installing them in the correct order
+    let patches: Vec<String> = game_patches
+        .iter()
+        .map(|x| x.file_stem().unwrap().to_str().unwrap().to_string())
+        .collect();
+
+    let mut set = JoinSet::new();
+    for patch in patches {
+        let patch_str: String = patch.clone();
+        if game_version.0.partial_cmp(patch_str.as_str()).unwrap() == Ordering::Less {
+            let filename: PathBuf = [dir_path.to_str().unwrap(), &*format!("{patch_str}.patch")]
+                .iter()
+                .collect();
+            set.spawn(async move {
+                let file = std::fs::File::open(&*filename).unwrap();
+                let metadata = file.metadata().unwrap();
+
+                let sha1 = Sha1::from(std::fs::read(&filename).unwrap())
+                    .digest()
+                    .to_string();
+
+                (patch_str, metadata.len(), sha1)
+            });
+        }
+    }
+
+    set.join_all().await
+}
 
 /// Check if it's a valid patch client connecting
 fn check_valid_patch_client(headers: &HeaderMap) -> bool {
@@ -111,31 +190,21 @@ async fn verify_session(
 
         // Their game version is too old, serve them patch files
         let mut send_patches = Vec::new();
-        let patches = list_patch_files(&format!("{}/game", config.patch.patches_location));
-        let mut patch_length = 0;
-        for patch in patches {
-            let patch_str: &str = &patch;
-            if game_version.0.partial_cmp(patch_str).unwrap() == Ordering::Less {
-                let file = std::fs::File::open(&*format!(
-                    "{}/game/{}.patch",
-                    config.patch.patches_location, patch_str
-                ))
-                .unwrap();
-                let metadata = file.metadata().unwrap();
+        let patches = list_patch_files("game", &game_version, &config).await;
 
-                send_patches.push(PatchEntry {
-                    url: format!("{}/download/game/{}.patch", config.patch.server_name, patch)
-                        .to_string(),
-                    version: patch_str.to_string(),
-                    hash_block_size: 0,
-                    length: metadata.len() as i64,
-                    size_on_disk: metadata.len() as i64, // NOTE: wrong but it should be fine to lie
-                    hashes: vec![],
-                    unknown_a: 19,
-                    unknown_b: 18,
-                });
-                patch_length += metadata.len();
-            }
+        let mut patch_length = 0;
+        for (patch, size, sha1) in patches {
+            send_patches.push(PatchEntry {
+                url: format!("{}/download/game/{}.patch", config.patch.server_name, patch),
+                version: patch,
+                hash_block_size: size as i64,
+                length: size as i64,
+                size_on_disk: size as i64, // NOTE: wrong but it should be fine to lie
+                hashes: vec![sha1],
+                unknown_a: 19,
+                unknown_b: 18,
+            });
+            patch_length += size;
         }
 
         // check expac versions
@@ -144,36 +213,24 @@ async fn verify_session(
             let expansion_name = expac_version_parts[0]; // e.g. ex1
             let expansion_version = expac_version_parts[1];
 
-            let patches = list_patch_files(&format!(
-                "{}/{expansion_name}",
-                config.patch.patches_location
-            ));
-            for patch in patches {
-                let patch_str: &str = &patch;
-                if expansion_version.partial_cmp(patch_str).unwrap() == Ordering::Less {
-                    let file = std::fs::File::open(&*format!(
-                        "{}/{expansion_name}/{}.patch",
-                        config.patch.patches_location, patch_str
-                    ))
-                    .unwrap();
-                    let metadata = file.metadata().unwrap();
+            let patches =
+                list_patch_files(expansion_name, &Version(expansion_version), &config).await;
 
-                    send_patches.push(PatchEntry {
-                        url: format!(
-                            "{}/download/{expansion_name}/{}.patch",
-                            config.patch.server_name, patch
-                        )
-                        .to_string(),
-                        version: patch_str.to_string(),
-                        hash_block_size: 0,
-                        length: metadata.len() as i64,
-                        size_on_disk: metadata.len() as i64, // NOTE: wrong but it should be fine to lie
-                        hashes: vec![],
-                        unknown_a: 19,
-                        unknown_b: 18,
-                    });
-                    patch_length += metadata.len();
-                }
+            for (patch, size, sha1) in patches {
+                send_patches.push(PatchEntry {
+                    url: format!(
+                        "{}/download/{expansion_name}/{}.patch",
+                        config.patch.server_name, patch
+                    ),
+                    version: patch,
+                    hash_block_size: size as i64,
+                    length: size as i64,
+                    size_on_disk: size as i64, // NOTE: wrong but it should be fine to lie
+                    hashes: vec![sha1],
+                    unknown_a: 19,
+                    unknown_b: 18,
+                });
+                patch_length += size;
             }
         }
 
@@ -184,6 +241,7 @@ async fn verify_session(
                     .parse()
                     .unwrap(),
             );
+            headers.insert("X-Patch-Unique-Id", sid.parse().unwrap());
 
             let patch_list = PatchList {
                 id: BOUNDARY_ID.to_string(),
@@ -262,31 +320,21 @@ async fn verify_boot(
 
         // check if we need any patching
         let mut send_patches = Vec::new();
-        let patches = list_patch_files(&format!("{}/boot", config.patch.patches_location));
-        let mut patch_length = 0;
-        for patch in patches {
-            let patch_str: &str = &patch;
-            if actual_boot_version.partial_cmp(patch_str).unwrap() == Ordering::Less {
-                let file = std::fs::File::open(&*format!(
-                    "{}/boot/{}.patch",
-                    config.patch.patches_location, patch_str
-                ))
-                .unwrap();
-                let metadata = file.metadata().unwrap();
+        let patches = list_patch_files("boot", &boot_version, &config).await;
 
-                send_patches.push(PatchEntry {
-                    url: format!("{}/download/boot/{}.patch", config.patch.server_name, patch)
-                        .to_string(),
-                    version: patch_str.to_string(),
-                    hash_block_size: 0,
-                    length: metadata.len() as i64,
-                    size_on_disk: metadata.len() as i64, // NOTE: wrong but it should be fine to lie
-                    hashes: vec![],
-                    unknown_a: 19,
-                    unknown_b: 18,
-                });
-                patch_length += metadata.len();
-            }
+        let mut patch_length = 0;
+        for (patch, size, sha1) in patches {
+            send_patches.push(PatchEntry {
+                url: format!("{}/download/boot/{}.patch", config.patch.server_name, patch),
+                version: patch,
+                hash_block_size: size as i64,
+                length: size as i64,
+                size_on_disk: size as i64, // NOTE: wrong but it should be fine to lie
+                hashes: vec![sha1],
+                unknown_a: 19,
+                unknown_b: 18,
+            });
+            patch_length += size;
         }
 
         if !send_patches.is_empty() {

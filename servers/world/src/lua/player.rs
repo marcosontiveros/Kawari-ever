@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use mlua::{LuaSerdeExt, UserData, UserDataFields, UserDataMethods, Value};
 use parking_lot::Mutex;
-use physis::{layer::WardDivision, savedata::chardat::CustomizeData};
+use physis::{layer::WardDivision, savedata::chardat::ARealmRebornCustomizeData};
 
 use crate::{
     GameData, PlayerData, RemakeMode, StatusEffects, ToServer,
@@ -591,7 +591,7 @@ impl LuaPlayer {
         None
     }
 
-    fn set_customize(&mut self, customize: CustomizeData) {
+    fn set_customize(&mut self, customize: ARealmRebornCustomizeData) {
         self.queued_tasks.push(LuaTask::SetCustomize { customize });
     }
 

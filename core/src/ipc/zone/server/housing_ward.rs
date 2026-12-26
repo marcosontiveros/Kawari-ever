@@ -99,7 +99,7 @@ pub struct WardMapInfo {
 #[binrw]
 #[brw(repr = u8)]
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ApartmentBuildingState {
     #[default]
     None = 0,

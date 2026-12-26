@@ -7,7 +7,7 @@ use diesel::{
     sqlite::Sqlite,
 };
 use mlua::{FromLua, Lua, LuaSerdeExt, UserData, UserDataFields};
-use physis::savedata::chardat::CustomizeData;
+use physis::savedata::chardat::ARealmRebornCustomizeData;
 use serde_json::{Value, json};
 
 use crate::{customize_data_from_json, customize_data_to_json};
@@ -15,7 +15,7 @@ use crate::{customize_data_from_json, customize_data_to_json};
 #[derive(Debug, Clone, AsExpression, FromSqlRow, Default)]
 #[diesel(sql_type = Text)]
 pub struct CharaMake {
-    pub customize: CustomizeData,
+    pub customize: ARealmRebornCustomizeData,
     pub voice_id: i32,
     pub guardian: i32,
     pub birth_month: i32,

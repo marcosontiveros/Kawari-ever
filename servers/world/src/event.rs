@@ -9,11 +9,11 @@ use kawari::{
 };
 
 use crate::{
-    BuildHouseEventHandler, ContentEventHandler, CraftingEventHandler, FateEventHandler,
-    FishingEventHandler, GameData, GatheringEventHandler, GimmickAccessorEventHandler,
-    GimmickBillEventHandler, GimmickRectEventHandler, InclusionShopEventHandler, LuaEventHandler,
-    PlacardEventHandler, ShopEventHandler, SpecialShopEventHandler, TripleTriadEventHandler,
-    WorldDatabase, ZoneConnection,
+    ApartmentCaretakerEventHandler, BuildHouseEventHandler, ContentEventHandler,
+    CraftingEventHandler, FateEventHandler, FishingEventHandler, GameData, GatheringEventHandler,
+    GimmickAccessorEventHandler, GimmickBillEventHandler, GimmickRectEventHandler,
+    InclusionShopEventHandler, LuaEventHandler, PlacardEventHandler, ShopEventHandler,
+    SpecialShopEventHandler, TripleTriadEventHandler, WorldDatabase, ZoneConnection,
 };
 
 use super::lua::LuaPlayer;
@@ -115,6 +115,21 @@ pub trait EventHandler: std::fmt::Debug + Send + Sync {
         connection: &mut ZoneConnection,
         scene: u16,
         results: &[i32],
+        player: &mut LuaPlayer,
+    ) {
+        // TODO: Check back later and see if we're OK with this somewhat magical behavior
+        player.finish_event(Vec::default());
+    }
+
+    /// The default implementation will always finish the event.
+    // NOTE: This is used with the opcode EventReturnHandler8WithString, a special-cased opcode used in probably not many places. So far we've only seen it with the Apartment Caretaker NPC when purchasing an apartment.
+    async fn on_return_with_string(
+        &self,
+        event: &Event,
+        connection: &mut ZoneConnection,
+        scene: u16,
+        results: &[i32],
+        string: String,
         player: &mut LuaPlayer,
     ) {
         // TODO: Check back later and see if we're OK with this somewhat magical behavior
@@ -290,6 +305,9 @@ pub fn dispatch_event(
             match script_name.as_str() {
                 "CmnDefHousingSignboard_00135" => Some(Box::new(PlacardEventHandler::new())),
                 "CmnDefHousingBuildHouse_00149" => Some(Box::new(BuildHouseEventHandler::new())),
+                "HouFixMansionOfficer_00363" => {
+                    Some(Box::new(ApartmentCaretakerEventHandler::new()))
+                }
                 _ => {
                     let Ok(script_id) = extract_script_id(&script_name) else {
                         tracing::error!(

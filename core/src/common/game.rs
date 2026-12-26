@@ -159,6 +159,9 @@ pub const TAB_SHARED_FATE_COUNT: usize = 6;
 /// From the LVD_duel_01 layer in Wolves Den Pier
 pub const DUEL_RANGE: u32 = 6445254;
 
+/// How much an apartment costs in gil.
+pub const APARTMENT_PURCHASE_COST: i32 = 500_000;
+
 /// Whether normal mobs should respawn for this zone.
 pub fn should_respawn_mobs(intended_use: TerritoryIntendedUse) -> bool {
     matches!(
@@ -875,9 +878,11 @@ pub enum LogMessageType {
     EstateNameChanged = 3380,
     /// "Greeting updated.", used when updating an estate's greeting message.
     GreetingUpdated = 3381,
+    /// "Guest access settings changed."
+    GuestAccessSettingsChanged = 3388,
     /// "Unable to execute command. You are not authorized to purchase land."
     NotAuthorizedToPurchasePlot = 3392,
-    /// "This plot of land is not yet reay for purchase."
+    /// "This plot of land is not yet ready for purchase."
     PlotNotReadyForPurchase = 3499,
     /// "Unable to add new members. Cross-world linkshell roster is full."
     CWLSIsFull = 9259,
@@ -891,12 +896,22 @@ pub enum LogMessageType {
     FurnitureMovedToStoreroom = 3487,
     /// "The \[item name\] was moved to your inventory."
     FurnitureMovedToInventory = 3488,
+    /// "You purchase Room #[room number]."
+    RoomPurchased = 4057,
+    /// "Unable to execute command. Another player is still in the room."
+    AnotherPlayerStillInRoom = 4058,
+    /// "Room #[room number] has been vacated."
+    RoomVacated = 4060,
+    /// "Unable to execute command from outside apartment lobby."
+    CannotExecuteOutsideAptLobby = 4194,
     /// "You cannot create any more Fellowshiops."
     UnableToCreateMoreFellowships = 5603,
     /// "You cannot join any more Fellowships."
     UnableToJoinMoreFellowships = 5630,
     /// "Unable to perform that action. That player is offline."
     UnableToPerformPlayerOffline = 5655,
+    /// "Estate tag updated."
+    EstateTagsUpdated = 6091,
 }
 
 /// Names for rows in the Excel sheet of the same name.
@@ -1729,15 +1744,16 @@ pub fn internal_interior_style(ward_zone_id: u16, plot_size: PlotSize) -> Option
 
     // Next select how much to add to the base style/row.
     let size_offset = match plot_size {
-        PlotSize::Small => Some(0),
-        PlotSize::Medium => Some(1),
-        PlotSize::Large => Some(2),
+        PlotSize::Small => 0,
+        PlotSize::Medium => 1,
+        PlotSize::Large => 2,
+        PlotSize::ApartmentBuilding => panic!(
+            "internal_interior_style: It's an error to call this function for an ApartmentBuilding! Kawari has a bug somewhere! Please report this!"
+        ),
     };
 
     // Return the actual style.
-    if let Some(base_style) = base_style
-        && let Some(size_offset) = size_offset
-    {
+    if let Some(base_style) = base_style {
         return Some(base_style + size_offset);
     }
 

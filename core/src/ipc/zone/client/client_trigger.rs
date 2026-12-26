@@ -4,10 +4,11 @@ use binrw::{BinWrite, binrw};
 use strum_macros::IntoStaticStr;
 
 use crate::common::{
-    ContainerType, DirectorTrigger, DistanceRange, HandlerId, ObjectId, ObjectTypeId,
+    ContainerType, DirectorTrigger, DistanceRange, HandlerId, HouseUnit, ObjectId, ObjectTypeId,
     read_bool_from, write_bool_as,
 };
 use crate::ipc::zone::{HousingAppealTag, WaymarkPosition, client::HouseId};
+use physis::layer::WardDivision;
 
 #[binrw]
 #[derive(Debug, PartialEq, Clone, IntoStaticStr)]
@@ -98,6 +99,13 @@ pub enum ClientTriggerCommand {
         #[br(map = read_bool_from::<u32>)]
         #[bw(map = write_bool_as::<u32>)]
         decline_teleport: bool,
+    },
+
+    /// The player requests teleportable estates that belong to a friend.
+    #[brw(magic = 210u32)]
+    RequestAvailableFriendEstateTeleports {
+        #[br(map = |x: u64| x.rotate_left(32))]
+        friend_content_id: u64,
     },
 
     /// Examine menu option on characters.
@@ -412,6 +420,13 @@ pub enum ClientTriggerCommand {
         ward_index: u32,
     },
 
+    /// When a player selects and confirms the "Relinqusish Land" option in the Housing submenus.
+    #[brw(magic = 1108u32)]
+    RelinquishPlot {
+        #[brw(pad_before = 4)] // Always 0
+        plot_index: i8,
+    },
+
     /// When a player selects "Yes" in the "Remove Estate Hall" menu.
     #[brw(magic = 1109u32)]
     RemoveEstateHall {
@@ -552,15 +567,26 @@ pub enum ClientTriggerCommand {
         starting_index: u32,
     },
 
-    /// When a player right clicks an apartment in the list to retrieve its estate info.
+    /// When a player right clicks an apartment in the list to retrieve its estate profile.
     #[brw(magic = 1126u32)]
-    RequestApartmentInfo {
+    RequestApartmentProfile {
         /// The zone id of the housing ward.
         zone_id: u32,
-        /// 0-based index, so room number - 1.
-        apartment_room_number: u8,
-        /// 0-based index, so ward number - 1.
+
+        /// The HouseUnit of the apartment.
+        house_unit: HouseUnit,
+
+        /// The division the apartment is in. This field doesn't exist in the actual trigger, it's a convenience field for Kawari.
+        #[br(calc = if house_unit.apartment_division_plot_index == 1 { WardDivision::SubDivision } else { WardDivision::MainDivision })]
+        #[bw(ignore)]
+        ward_division: WardDivision,
+
+        /// The ward number. 0-based index, so ward number - 1.
+        #[brw(pad_after = 2)]
         ward_index: u8,
+
+        /// The apartment's room number.
+        apartment_room_number: u16,
     },
 
     /// The client requests the tenants of the Estate when opening either the "Shared Estate Settings" menu or the "Estate Holder Rights Settings" submenu.
@@ -622,6 +648,10 @@ pub enum ClientTriggerCommand {
         /// Index into the HousingRenovation sheet. The new Interior Design to be set.
         new_style_id: u16,
     },
+
+    /// When a player selects and confirms the "Vacate Apartment" option in the Housing submenus.
+    #[brw(magic = 1171u32)]
+    VacateApartment,
 
     /// The client requests to repair and item at a mender.
     #[brw(magic = 1600u32)]

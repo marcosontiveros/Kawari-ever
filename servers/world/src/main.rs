@@ -23,11 +23,11 @@ use kawari::ipc::zone::{
     ActorControlCategory, BoughtMarketBoardItem, CWLSLeaveReason, ClientTriggerTarget, Condition,
     Conditions, ContentFinderUserAction, CrossRealmListing, CrossRealmListings, DutyFinderSetting,
     DutySupportInformation, EventLogMessage, EventType, FurnitureTranslatedForObserver,
-    InventoryActionAck, InventoryActionAckAction, ItemInfo, LinkshellInviteResponse,
-    MarketBoardHistory, MarketBoardHistoryEntry, MarketBoardItem, MarketBoardItems,
-    MarketBoardOfferingEntry, MarketBoardOfferings, OnlineStatus, OnlineStatusMask, PlayerSetup,
-    PrepareZoningFlag, SceneFlags, SearchInfo, SocialListRequestType, TradingAction, TrustContent,
-    TrustInformation,
+    HousingEstateGuestAccessSettings, HousingEstateTags, InventoryActionAck,
+    InventoryActionAckAction, ItemInfo, LinkshellInviteResponse, MarketBoardHistory,
+    MarketBoardHistoryEntry, MarketBoardItem, MarketBoardItems, MarketBoardOfferingEntry,
+    MarketBoardOfferings, OnlineStatus, OnlineStatusMask, PlayerSetup, PrepareZoningFlag,
+    SceneFlags, SearchInfo, SocialListRequestType, TradingAction, TrustContent, TrustInformation,
 };
 
 use kawari::ipc::zone::{
@@ -1453,7 +1453,12 @@ async fn process_packet(
                                     connection.send_ipc_self(ipc).await;
                                 }
                                 ClientTriggerCommand::RequestApartmentList { starting_index } => {
-                                    connection.send_apartment_list(starting_index).await;
+                                    let division = lua_player.zone_data.get_ward_division(
+                                        connection.player_data.volatile.position,
+                                    );
+                                    connection
+                                        .send_apartment_list(starting_index, division)
+                                        .await;
                                 }
                                 ClientTriggerCommand::SetInteriorSettings {
                                     level,
@@ -1927,6 +1932,336 @@ async fn process_packet(
                                     connection
                                         .send_estate_editor_menu(house_id, EstateMenuKind::Name)
                                         .await;
+                                }
+                                ClientTriggerCommand::VacateApartment => {
+                                    connection.begin_apartment_removal().await;
+                                }
+                                ClientTriggerCommand::RequestApartmentProfile {
+                                    zone_id,
+                                    ward_division,
+                                    ward_index,
+                                    apartment_room_number,
+                                    ..
+                                } => {
+                                    connection
+                                        .send_apartment_profile(
+                                            zone_id,
+                                            ward_index,
+                                            ward_division,
+                                            apartment_room_number,
+                                        )
+                                        .await;
+                                }
+                                ClientTriggerCommand::OpenEstateTagMenu { house_id } => {
+                                    let estate_tags;
+                                    {
+                                        let mut database = connection.database.lock();
+                                        let owned_housing = database.find_owned_housing(
+                                            connection.player_data.character.content_id as u64,
+                                            true,
+                                        );
+
+                                        // TODO: If a tenant can edit appeal tags, shared estates probably need some permissions check here, so omit them for now
+                                        if (owned_housing.free_company.id == house_id)
+                                            || (owned_housing.personal.id == house_id)
+                                            || (owned_housing.apartment.id == house_id)
+                                            || (owned_housing.private_chambers.id == house_id)
+                                        {
+                                            estate_tags = Some(database.find_appeal_tags(house_id));
+                                        } else {
+                                            estate_tags = None;
+                                        }
+                                    }
+
+                                    if let Some(estate_tags) = estate_tags {
+                                        let ipc = ServerZoneIpcSegment::new(
+                                            ServerZoneIpcData::HousingEstateTags(
+                                                HousingEstateTags {
+                                                    id: house_id,
+                                                    tags: estate_tags,
+                                                },
+                                            ),
+                                        );
+                                        connection.send_ipc_self(ipc).await;
+                                    } else {
+                                        tracing::warn!(
+                                            "Client {} attempted to open the estate tag menu for an estate they don't own: {house_id:?}",
+                                            connection.player_data.character.content_id
+                                        );
+                                        connection
+                                            .send_eventlogmessage(
+                                                None,
+                                                LogMessageType::UnexpectedErrorOccurred,
+                                                None,
+                                            )
+                                            .await;
+                                    }
+                                }
+                                ClientTriggerCommand::UpdateEstateTags {
+                                    house_id,
+                                    first_tag,
+                                    second_tag,
+                                    third_tag,
+                                } => {
+                                    let owns_this_estate;
+                                    {
+                                        let mut database = connection.database.lock();
+                                        let owned_housing = database.find_owned_housing(
+                                            connection.player_data.character.content_id as u64,
+                                            true,
+                                        );
+
+                                        // TODO: If a tenant can edit appeal tags, shared estates probably need some permissions check here, so omit them for now
+                                        owns_this_estate = (owned_housing.free_company.id
+                                            == house_id)
+                                            || (owned_housing.personal.id == house_id)
+                                            || (owned_housing.apartment.id == house_id)
+                                            || (owned_housing.private_chambers.id == house_id);
+
+                                        if owns_this_estate {
+                                            database.set_estate_appealtags(
+                                                house_id,
+                                                [first_tag, second_tag, third_tag],
+                                            );
+                                        }
+                                    }
+
+                                    if owns_this_estate {
+                                        connection
+                                            .actor_control_self(
+                                                ActorControlCategory::LogMessagePlayer {
+                                                    log_message: LogMessageType::EstateTagsUpdated
+                                                        as u32,
+                                                    param1: 0,
+                                                    param2: 0,
+                                                    param3: 0,
+                                                    param4: 0,
+                                                    param5: 0,
+                                                },
+                                            )
+                                            .await;
+                                    } else {
+                                        tracing::warn!(
+                                            "Client {} attempted to update estate tags for an estate they don't own: {house_id:?}",
+                                            connection.player_data.character.content_id
+                                        );
+                                        connection
+                                            .send_eventlogmessage(
+                                                None,
+                                                LogMessageType::UnexpectedErrorOccurred,
+                                                None,
+                                            )
+                                            .await;
+                                    }
+                                }
+                                ClientTriggerCommand::RequestAvailableFriendEstateTeleports {
+                                    friend_content_id,
+                                } => {
+                                    let mut free_company = Default::default();
+                                    let mut personal = Default::default();
+                                    let mut apartment = Default::default();
+                                    let mut free_company_access = false;
+                                    let mut personal_access = false;
+                                    let mut apartment_access = false;
+                                    {
+                                        let mut database = connection.database.lock();
+                                        if !database.are_friends(
+                                            connection.player_data.character.content_id,
+                                            friend_content_id as i64,
+                                        ) {
+                                            tracing::warn!(
+                                                "Player {} asked for available estates for character {}, but they aren't friends!",
+                                                connection.player_data.character.content_id as u64,
+                                                friend_content_id
+                                            );
+                                        } else {
+                                            let owned_housing = database
+                                                .find_owned_housing(friend_content_id, true);
+
+                                            if let Some(fc_details) =
+                                                database.find_house(owned_housing.free_company.id)
+                                                && fc_details.friend_teleportable
+                                            {
+                                                free_company = owned_housing.free_company.id;
+                                                free_company_access = !fc_details.is_locked;
+                                            }
+
+                                            if let Some(personal_details) =
+                                                database.find_house(owned_housing.personal.id)
+                                                && personal_details.friend_teleportable
+                                            {
+                                                personal = owned_housing.personal.id;
+                                                personal_access = !personal_details.is_locked;
+                                            }
+
+                                            if let Some(apartment_details) =
+                                                database.find_house(owned_housing.apartment.id)
+                                                && apartment_details.friend_teleportable
+                                            {
+                                                apartment = owned_housing.apartment.id;
+                                                apartment_access = !apartment_details.is_locked
+                                            }
+                                        }
+                                    }
+
+                                    let ipc = ServerZoneIpcSegment::new(
+                                        ServerZoneIpcData::AvailableFriendEstateTeleports {
+                                            content_id: friend_content_id,
+                                            free_company,
+                                            personal,
+                                            apartment,
+                                            free_company_access,
+                                            personal_access,
+                                            apartment_access,
+                                        },
+                                    );
+                                    connection.send_ipc_self(ipc).await;
+                                }
+                                ClientTriggerCommand::OpenGuestAccessSettingsMenu { house_id } => {
+                                    let owns_this_estate;
+                                    let entrance_access;
+                                    let unable_to_find_details;
+                                    let teleportation;
+                                    {
+                                        let mut database = connection.database.lock();
+                                        let owned_housing = database.find_owned_housing(
+                                            connection.player_data.character.content_id as u64,
+                                            true,
+                                        );
+
+                                        let estate_details = database.find_house(house_id);
+
+                                        if let Some(estate_details) = estate_details {
+                                            entrance_access = !estate_details.is_locked;
+                                            teleportation = estate_details.friend_teleportable;
+                                            unable_to_find_details = false;
+                                            owns_this_estate = (owned_housing.free_company.id
+                                                == house_id)
+                                                || (owned_housing.personal.id == house_id)
+                                                || (owned_housing.apartment.id == house_id)
+                                                || (owned_housing.private_chambers.id == house_id);
+                                        } else {
+                                            entrance_access = false;
+                                            unable_to_find_details = true;
+                                            owns_this_estate = false;
+                                            teleportation = false;
+                                        }
+                                    }
+
+                                    if owns_this_estate && !unable_to_find_details {
+                                        let ipc = ServerZoneIpcSegment::new(
+                                            ServerZoneIpcData::HousingEstateGuestAccessSettings(
+                                                HousingEstateGuestAccessSettings {
+                                                    teleportation,
+                                                    entrance_access,
+                                                    id: house_id,
+                                                },
+                                            ),
+                                        );
+                                        connection.send_ipc_self(ipc).await;
+                                    } else {
+                                        let situation = if unable_to_find_details {
+                                            format!(
+                                                "Unable to find the housing details for {house_id:?}!"
+                                            )
+                                        } else {
+                                            format!(
+                                                "Client {} attempted to open the guest access settings menu for an estate they don't own: {house_id:?}",
+                                                connection.player_data.character.content_id
+                                            )
+                                        };
+
+                                        tracing::warn!(situation);
+                                        connection
+                                            .send_eventlogmessage(
+                                                None,
+                                                LogMessageType::UnexpectedErrorOccurred,
+                                                None,
+                                            )
+                                            .await;
+                                    }
+                                }
+                                ClientTriggerCommand::UpdateEstateGuestAccessSettings {
+                                    house_id,
+                                    teleportation,
+                                    entrance_access,
+                                } => {
+                                    let owns_this_estate;
+                                    let unable_to_find_details;
+                                    {
+                                        let mut database = connection.database.lock();
+                                        let owned_housing = database.find_owned_housing(
+                                            connection.player_data.character.content_id as u64,
+                                            true,
+                                        );
+                                        let estate_details = database.find_house(house_id);
+
+                                        if estate_details.is_some() {
+                                            unable_to_find_details = false;
+                                            owns_this_estate = (owned_housing.free_company.id
+                                                == house_id)
+                                                || (owned_housing.personal.id == house_id)
+                                                || (owned_housing.apartment.id == house_id)
+                                                || (owned_housing.private_chambers.id == house_id);
+                                        } else {
+                                            unable_to_find_details = true;
+                                            owns_this_estate = false;
+                                        }
+
+                                        if owns_this_estate {
+                                            database.set_estate_guest_access(
+                                                house_id,
+                                                !entrance_access,
+                                            );
+                                            database.set_estate_friend_teleportable(
+                                                house_id,
+                                                teleportation,
+                                            );
+                                        }
+                                    }
+
+                                    if owns_this_estate && !unable_to_find_details {
+                                        // TODO: Figure out how to despawn the entrance object in the ward the estate belongs to, when needed
+                                        connection
+                                            .actor_control_self(
+                                                ActorControlCategory::LogMessagePlayer {
+                                                    log_message:
+                                                        LogMessageType::GuestAccessSettingsChanged
+                                                            as u32,
+                                                    param1: 0,
+                                                    param2: 0,
+                                                    param3: 0,
+                                                    param4: 0,
+                                                    param5: 0,
+                                                },
+                                            )
+                                            .await;
+
+                                        connection.actor_control_self(ActorControlCategory::UpdateEstateGuestAccessSettings {
+                                            house_id,
+                                            is_open: entrance_access,
+                                        }).await;
+                                    } else {
+                                        let situation = if unable_to_find_details {
+                                            format!(
+                                                "Unable to find the housing details for {house_id:?}!"
+                                            )
+                                        } else {
+                                            format!(
+                                                "Client {} attempted to update the guest access settings for an estate they don't own: {house_id:?}!",
+                                                connection.player_data.character.content_id
+                                            )
+                                        };
+
+                                        tracing::warn!(situation);
+                                        connection
+                                            .send_eventlogmessage(
+                                                None,
+                                                LogMessageType::UnexpectedErrorOccurred,
+                                                None,
+                                            )
+                                            .await;
+                                    }
                                 }
                                 _ => {
                                     // inform the server of our trigger, it will handle sending it to other clients
@@ -4354,6 +4689,31 @@ async fn process_packet(
                         }
                         ClientZoneIpcData::RemodelExterior { .. } => {}
                         ClientZoneIpcData::RemodelInterior { .. } => {}
+                        ClientZoneIpcData::EventReturnHandler8WithString {
+                            handler_id,
+                            scene,
+                            error_code,
+                            params,
+                            string,
+                        } => {
+                            tracing::info!(message = "Event with string returned", handler_id = %handler_id, error_code = error_code, scene = scene, params = ?params, string = ?string);
+
+                            if let Some(event) = events.last() {
+                                event
+                                    .0
+                                    .on_return_with_string(
+                                        &event.1,
+                                        connection,
+                                        *scene,
+                                        params,
+                                        string.clone(),
+                                        lua_player,
+                                    )
+                                    .await;
+                            } else {
+                                tracing::warn!("There's no current event to return from!");
+                            }
+                        }
                         ClientZoneIpcData::Unknown { unk } => {
                             tracing::warn!(
                                 "Unknown Zone packet {:?} recieved ({} bytes)",
@@ -4965,6 +5325,9 @@ async fn process_server_msg(
                 connection
                     .dice_roll_received(from_actor_id, from_actor_position, roll_data)
                     .await;
+            }
+            FromServer::VacateApartmentReply(ok_to_destroy) => {
+                connection.continue_apartment_removal(ok_to_destroy).await;
             }
             _ => {
                 tracing::error!(
