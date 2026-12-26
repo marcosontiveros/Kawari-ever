@@ -38,6 +38,7 @@ pub enum EventType {
     UI = 21,
     Housing = 22,
     Say = 23,
+    /// Seen while playing Triple Triad.
     TableGame = 24,
 }
 

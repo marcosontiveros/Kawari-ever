@@ -40,7 +40,7 @@ jobs:
 
   build:
     name: "Build (${{ matrix.os_name }} ${{ matrix.target_name }})"
-    runs-on: ${{ matrix.runs-on }}
+    runs-on: any-arch
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
 
     strategy:
@@ -49,17 +49,14 @@ jobs:
         - target: x86_64-unknown-linux-gnu
           target_name: x86_64
           os_name: linux
-          runs-on: x86-64
           runs-tests: true
         - target: aarch64-unknown-linux-gnu
           target_name: aarch64
           os_name: linux
-          runs-on: arm64
           runs-tests: false
         - target: x86_64-pc-windows-gnu
           target_name: x86_64
           os_name: windows
-          runs-on: x86-64
           runs-tests: false
 
     steps:
@@ -122,7 +119,7 @@ jobs:
       run: cargo build ${{ env.CARGO_PROFILE }} --target ${{ matrix.target }} --features oodle
     - name: Run Clippy
       if: matrix.target == 'x86_64-unknown-linux-gnu'
-      run: cargo clippy --features oodle -- -Dwarnings --target ${{ matrix.target }}
+      run: cargo clippy --features oodle --all-targets -- -Dwarnings --target ${{ matrix.target }}
     - name: Run Cargo fmt
       if: matrix.target == 'x86_64-unknown-linux-gnu'
       run: cargo fmt --check
@@ -142,7 +139,7 @@ jobs:
       run: |
         mkdir -p ~/.ssh
         echo "${{ secrets.DEPLOY_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-        printf "Host ryne.moe\nPort 38901\nStrictHostKeyChecking no" >> ~/.ssh/config
+        printf "Host ryne.moe\nPort ${{ secrets.DEPLOY_SSH_PORT }}\nStrictHostKeyChecking no" >> ~/.ssh/config
         chmod 700 ~/.ssh
         chmod 600 ~/.ssh/id_rsa
         chmod 644 ~/.ssh/config

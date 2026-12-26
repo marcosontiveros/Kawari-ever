@@ -2,7 +2,10 @@ use binrw::binrw;
 use physis::sestring::SeString;
 
 use crate::{
-    common::{CHAR_NAME_MAX_LENGTH, ClientLanguage, read_string, write_string},
+    common::{
+        CHAR_NAME_MAX_LENGTH, ClientLanguage, LONG_COMMENT_MAX_LENGTH, SHORT_COMMENT_MAX_LENGTH,
+        read_string, write_string,
+    },
     ipc::zone::{FellowshipActivityTag, SocialListUILanguages},
 };
 
@@ -38,8 +41,8 @@ pub struct FellowshipSearchInfo {
     /// The fellowship's third activity icon. References the CircleActivity excel sheet.
     pub activity3: FellowshipActivityTag,
     /// The name of the Fellowship. It can be up to 60 characters in length (fewer if using Unicode glyphs).
-    #[brw(pad_size_to = 61)]
-    #[br(count = 60)]
+    #[brw(pad_size_to = SHORT_COMMENT_MAX_LENGTH)]
+    #[br(count = SHORT_COMMENT_MAX_LENGTH)]
     #[br(map = read_string)]
     #[bw(map = write_string)]
     pub fellowship_name: String,
@@ -56,8 +59,8 @@ pub struct FellowshipSearchInfo {
     #[bw(map = write_string)]
     pub master_name: String,
     /// The Fellowship's text description. This can be up to 192 characters in length (fewer if using Unicode glyphs).
-    #[brw(pad_after = 5)]
-    #[brw(pad_size_to = 192)]
-    #[br(count = 192)]
+    #[brw(pad_after = 4)]
+    #[brw(pad_size_to = LONG_COMMENT_MAX_LENGTH)]
+    #[br(count = LONG_COMMENT_MAX_LENGTH)]
     pub fellowship_description: SeString,
 }

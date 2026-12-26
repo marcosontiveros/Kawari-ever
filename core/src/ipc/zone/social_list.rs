@@ -10,6 +10,7 @@ use super::online_status::OnlineStatusMask;
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum SocialListRequestType {
     #[default]
@@ -91,6 +92,7 @@ impl diesel::deserialize::FromSql<diesel::sql_types::Integer, diesel::sqlite::Sq
 /// Which Grand Company the player is currently associated with.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Default, FromRepr, PartialEq)]
 #[cfg_attr(
     feature = "server",
@@ -130,7 +132,7 @@ impl diesel::deserialize::FromSql<diesel::sql_types::Integer, diesel::sqlite::Sq
     fn from_sql(
         mut integer: <diesel::sqlite::Sqlite as diesel::backend::Backend>::RawValue<'_>,
     ) -> diesel::deserialize::Result<Self> {
-        Ok(GrandCompany::from_repr(integer.read_integer() as usize).unwrap())
+        Ok(GrandCompany::from_repr(integer.read_integer() as u8).unwrap())
     }
 }
 

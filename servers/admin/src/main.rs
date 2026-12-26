@@ -39,22 +39,24 @@ async fn users() -> Html<String> {
     let template = environment.get_template("admin_users.html").unwrap();
     let config = get_config();
 
-    let Ok(mut login_reply) =
-        ureq::get(&*format!("{}/_private/users", config.login.server_name)).call()
-    else {
-        // TODO: add a better error message here
-        tracing::warn!("Failed to contact login server, is it running?");
-        return Html(template.render(context! {}).unwrap());
-    };
+    let mut login_reply =
+        match ureq::get(&*format!("{}/_private/users", config.login.server_name)).call() {
+            Ok(val) => val,
+            Err(err) => {
+                tracing::warn!("Failed to contact login server: {err:?}");
+                return Html(template.render(context! {}).unwrap());
+            }
+        };
 
-    let Ok(body) = login_reply.body_mut().read_to_string() else {
-        // TODO: add a better error message here
-        tracing::warn!("Failed to contact login server, is it running?");
-        return Html(template.render(context! {}).unwrap());
+    let body = match login_reply.body_mut().read_to_string() {
+        Ok(val) => val,
+        Err(err) => {
+            tracing::warn!("Failed to contact login server: {err:?}");
+            return Html(template.render(context! {}).unwrap());
+        }
     };
 
     let users: Option<Vec<User>> = serde_json::from_str(&body).ok();
-
     Html(template.render(context! { users => Serde(&users)}).unwrap())
 }
 
@@ -86,20 +88,26 @@ async fn service_accounts() -> Html<String> {
         .unwrap();
 
     let config = get_config();
-    let Ok(mut login_reply) = ureq::get(&*format!(
+
+    let mut login_reply = match ureq::get(&*format!(
         "{}/_private/all_service_accounts",
         config.login.server_name
     ))
-    .call() else {
-        // TODO: add a better error message here
-        tracing::warn!("Failed to contact login server, is it running?");
-        return Html(template.render(context! {}).unwrap());
+    .call()
+    {
+        Ok(val) => val,
+        Err(err) => {
+            tracing::warn!("Failed to contact login server: {err:?}");
+            return Html(template.render(context! {}).unwrap());
+        }
     };
 
-    let Ok(body) = login_reply.body_mut().read_to_string() else {
-        // TODO: add a better error message here
-        tracing::warn!("Failed to contact login server, is it running?");
-        return Html(template.render(context! {}).unwrap());
+    let body = match login_reply.body_mut().read_to_string() {
+        Ok(val) => val,
+        Err(err) => {
+            tracing::warn!("Failed to contact login server: {err:?}");
+            return Html(template.render(context! {}).unwrap());
+        }
     };
 
     let service_accounts: Option<Vec<BasicServiceAccountData>> = serde_json::from_str(&body).ok();
@@ -169,8 +177,7 @@ async fn apply(Form(input): Form<Input>) -> Redirect {
         config.world.login_message = login_message;
     }
 
-    serde_yaml_ng::to_writer(&std::fs::File::create("config.yaml").unwrap(), &config)
-        .expect("TODO: panic message");
+    serde_yaml_ng::to_writer(&std::fs::File::create("config.yaml").unwrap(), &config).unwrap();
 
     // Reload active festivals on the World server
     // (There is no response.)

@@ -1,0 +1,12 @@
+[package]
+name = "kawari-capture-dump"
+edition.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ruzstd = "0.8"
+serde_yaml_ng = { workspace = true }
+zip = { workspace = true }

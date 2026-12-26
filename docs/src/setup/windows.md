@@ -16,6 +16,9 @@ This guide covers how to setup Kawari on Windows, which also includes Wine.
 
 Download the [latest build for Windows x86_64 from xiv.zone](https://xiv.zone/distrib/kawari/kawari-windows-x86_64.zip).
 
+> [!NOTE]
+> Smart App Control may block our executables because they're unsigned. You need to disable it temporarily under "Windows Security App" settings.
+
 ## Setup
 
 Place the `oodle-network-shared.dll` from the Oodle zip you downloaded next to the Kawari executables.

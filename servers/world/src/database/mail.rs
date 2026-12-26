@@ -71,7 +71,7 @@ impl WorldDatabase {
                 sender_content_id: letter.sender_content_id as u64,
                 timestamp: letter.timestamp as u32,
                 read: letter.read,
-                mail_type: LetterType::from_repr(letter.kind as usize).unwrap_or_default(),
+                mail_type: LetterType::from_repr(letter.kind as u8).unwrap_or_default(),
                 ..Default::default()
             };
 

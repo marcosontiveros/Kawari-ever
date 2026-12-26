@@ -14,7 +14,7 @@ Download the [latest build for Linux x86_64](https://xiv.zone/distrib/kawari/kaw
 
 ## Setup
 
-Place the `oodle-network-shared.so` from the Oodle zip you downloaded next to the Kawari executables.
+Place the `liboodle-network-shared.so` from the Oodle zip you downloaded next to the Kawari executables.
 
 ## Hosts setup
 

@@ -6,7 +6,7 @@ use diesel::{
     sql_types::Text,
     sqlite::Sqlite,
 };
-use icarus::{ClassJob::ClassJobSheet, Race::RaceSheet};
+use icarus::ClassJob::ClassJobSheet;
 use kawari::{
     common::{
         ContainerType, ItemOperationKind, LegacyEquipmentModelId, TerritoryIntendedUse,
@@ -167,9 +167,7 @@ impl Inventory {
 
     /// Equip the starting items for a given race
     pub fn equip_racial_items(&mut self, race_id: u8, gender: u8, game_data: &mut GameData) {
-        let config = get_config();
-        let sheet = RaceSheet::read_from(&mut game_data.resource, config.world.language()).unwrap();
-        let row = sheet.row(race_id as u32).unwrap();
+        let row = game_data.race_sheet.row(race_id as u32).unwrap();
 
         let ids = if gender == 0 {
             [
@@ -330,6 +328,30 @@ impl Inventory {
         }
     }
 
+    /// Adds a key item, stacking it with the same key item if there's one.
+    fn add_key_item(
+        key_items: &mut GenericStorage<MAX_NORMAL_STORAGE>,
+        item: Item,
+    ) -> Option<ItemInfo> {
+        let index = key_items
+            .slots
+            .iter()
+            .position(|slot| slot.quantity > 0 && slot.item_id == item.item_id)
+            .or_else(|| key_items.slots.iter().position(|slot| slot.quantity == 0))?;
+
+        let slot = &mut key_items.slots[index];
+        if slot.quantity > 0 {
+            slot.quantity += item.quantity;
+        } else {
+            slot.clone_from(&item);
+        }
+        Some(ItemInfo {
+            slot: index as u16,
+            container: key_items.kind,
+            ..(*slot).into()
+        })
+    }
+
     fn add_in_empty_slot(&mut self, item: Item) -> Option<ItemInfo> {
         for page in &mut self.pages {
             for (slot_index, slot) in page.slots.iter_mut().enumerate() {
@@ -347,6 +369,11 @@ impl Inventory {
     }
 
     pub fn add_in_next_free_slot(&mut self, item: Item) -> Option<ItemInfo> {
+        // Key items (like quest items) have their own container
+        if item.item_id >= KEY_ITEM_FIRST_ID {
+            return Self::add_key_item(&mut self.key_items, item);
+        }
+
         if item.stack_size > 1 {
             for page in &mut self.pages {
                 for (slot_index, slot) in page.slots.iter_mut().enumerate() {
@@ -868,3 +895,6 @@ pub enum DesiredHousingInventoryPages {
     Interior,
     InteriorStoreroom,
 }
+
+/// Item ids from here on are key items (Item sheet rows 2000000 and above).
+const KEY_ITEM_FIRST_ID: u32 = 2_000_000;

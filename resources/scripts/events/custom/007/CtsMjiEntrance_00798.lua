@@ -13,7 +13,10 @@ end
 function onReturn(scene, results, player)
     if scene == SCENE_00000 then
         if results[1] == 2 then
-            player:change_territory(1055)
+            local builder = WarpBuilder()
+            builder:to_territory_type(1055)
+
+            player:warp(builder)
         elseif results[1] == 3 then
             -- Open selection menu
             player:play_scene(SCENE_00020, 0, {0})

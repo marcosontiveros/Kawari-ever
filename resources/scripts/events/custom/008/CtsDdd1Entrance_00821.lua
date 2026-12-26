@@ -38,3 +38,7 @@ function onReturn(scene, results, player)
     end
     player:finish_event()
 end
+
+function onNestedEventFinished(handler, results, player)
+    player:finish_event()
+end

@@ -77,8 +77,8 @@ mod tests {
         assert_eq!(allocator.reserve(ObjectId(1)), Some(1));
         assert_eq!(allocator.reserve(ObjectId(2)), None); // Reserving a 3rd object should fail
 
-        assert_eq!(allocator.contains(ObjectId(1)), true);
-        assert_eq!(allocator.contains(ObjectId(2)), false);
+        assert!(allocator.contains(ObjectId(1)));
+        assert!(!allocator.contains(ObjectId(2)));
 
         // Removing the last spot should free it up
         allocator.free(ObjectId(1));

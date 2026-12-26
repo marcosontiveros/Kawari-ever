@@ -105,6 +105,21 @@ mod tests {
     }
 
     #[test]
+    fn all_dropins_parse() {
+        let mut count = 0;
+        for entry in std::fs::read_dir("../resources/dropins").unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                let json = std::fs::read_to_string(&path).unwrap();
+                let dropin: Result<DropIn, _> = serde_json::from_str(&json);
+                assert!(dropin.is_ok(), "{}: {:?}", path.display(), dropin.err());
+                count += 1;
+            }
+        }
+        assert!(count > 0);
+    }
+
+    #[test]
     fn test_serverpath_example() {
         let json =
             std::fs::read_to_string("../resources/data/tests/example_serverpath_dropin.json")

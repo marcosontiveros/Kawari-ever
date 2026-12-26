@@ -1,0 +1,55 @@
+{
+    "autoattack_action_id": 871,
+    "timeline_always_plays": false,
+    "timepoints": [
+        {
+            "data": {
+                "type": "action",
+                "action_id": 570
+            },
+            "time": 8
+        },
+        {
+            "data": {
+                "type": "action",
+                "action_id": 570
+            },
+            "time": 16
+        },
+        {
+            "data": {
+                "type": "action",
+                "action_id": 570
+            },
+            "time": 24
+        },
+        {
+            "data": {
+                "type": "action",
+                "action_id": 570
+            },
+            "time": 32
+        },
+        {
+            "data": {
+                "type": "action",
+                "action_id": 570
+            },
+            "time": 40
+        },
+        {
+            "data": {
+                "type": "action",
+                "action_id": 570
+            },
+            "time": 48
+        },
+        {
+            "data": {
+                "type": "action",
+                "action_id": 571
+            },
+            "time": 56
+        }
+    ]
+}

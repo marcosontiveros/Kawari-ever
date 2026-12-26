@@ -133,6 +133,7 @@ impl CrossworldLinkshellEx {
 /// The result sent back to the client when they ask if a CWLS's name is available for use.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum CWLSNameAvailability {
     #[default]
@@ -144,6 +145,7 @@ pub enum CWLSNameAvailability {
 // TODO: This might actually just be a bitfield?
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, FromRepr)]
 pub enum CWLSLeaveReason {
     /// This player is departing of their own volition.
@@ -189,6 +191,7 @@ pub struct CrossworldLinkshellInvite {
 
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum LinkshellInviteResponse {
     #[default]

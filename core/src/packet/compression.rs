@@ -10,6 +10,7 @@ use super::{ReadWriteIpcSegment, SegmentData, parsing::ConnectionState};
 /// Various types of compression available for packets.
 #[binrw]
 #[brw(repr = u8)]
+#[repr(u8)]
 #[derive(Debug, PartialEq, Default)]
 pub enum CompressionType {
     /// The packet data is uncompressed.

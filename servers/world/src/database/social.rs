@@ -1,8 +1,8 @@
 use super::{WorldDatabase, models, schema};
-use crate::{ClassLevels, GameData, PartyMembers, server::PartyMember};
+use crate::{ClassLevels, GameData, InstanceQuery, PartyMembers, server::PartyMember};
 use diesel::prelude::*;
 use kawari::{
-    common::ClientLanguage,
+    common::{ClientLanguage, internal_interior_style},
     config::get_config,
     constants::AVAILABLE_CLASSJOBS,
     ipc::zone::{
@@ -231,7 +231,7 @@ impl WorldDatabase {
             unk1: [0; 26],
             world_id: config.world.world_id,
             comment,
-            unk2: [0; 157],
+            unk2: [0; 156],
             grand_company_rank,
             unk3: [0; 2],
             classjob_levels,
@@ -261,12 +261,37 @@ impl WorldDatabase {
                 .filter(schema::volatile::dsl::content_id.eq(for_content_id))
                 .first::<ClientLanguage>(&mut self.connection)
                 .unwrap();
+
+            let the_query = schema::volatile::dsl::volatile
+                .select(schema::volatile::dsl::query)
+                .filter(schema::volatile::dsl::content_id.eq(for_content_id))
+                .first::<InstanceQuery>(&mut self.connection)
+                .unwrap_or_default();
+
+            let current_zone_id = schema::volatile::dsl::volatile
+                .select(schema::volatile::dsl::zone_id)
+                .filter(schema::volatile::dsl::content_id.eq(for_content_id))
+                .first::<i32>(&mut self.connection)
+                .unwrap_or_default() as u16;
+
             zone_id = if online {
-                schema::volatile::dsl::volatile
-                    .select(schema::volatile::dsl::zone_id)
-                    .filter(schema::volatile::dsl::content_id.eq(for_content_id))
-                    .first::<i32>(&mut self.connection)
-                    .unwrap_or_default() as u16
+                // If this player is in a house, we need to correct it to their actual location, because some house interior styles aren't meant to be displayed in SocialLists or player search results (minimalist styles have no PlaceName strings). We get this new zone id simply by asking game_data what the default style is for a given plot's size.
+                if let InstanceQuery::House { house_id } = the_query
+                    && house_id.is_house()
+                    && let Some(plot_size) = game_data.get_plot_size(
+                        house_id.territory_type_id,
+                        house_id.unit.apartment_division_plot_index as u32,
+                    )
+                    && let Some(plot_style) =
+                        internal_interior_style(house_id.territory_type_id, plot_size)
+                    && let Some(new_zone_id) =
+                        game_data.get_housing_territory_from_housingrenovation(plot_style)
+                {
+                    new_zone_id
+                } else {
+                    // Otherwise, just display their real zone id.
+                    current_zone_id
+                }
             } else {
                 0
             };

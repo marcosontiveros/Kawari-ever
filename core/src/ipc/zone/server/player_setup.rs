@@ -80,7 +80,7 @@ pub struct PlayerSetup {
     pub tribe: u8,
     pub sex: u8,
     /// Refers to an index in the ClassJob Excel sheet.
-    pub current_classjob_id: u8,
+    pub classjob_id: u8,
     /// I guess the first class of your character, but I'm unsure?
     pub first_class: u8,
     /// The character's chosen deity. Indexed into the GuardianDeity Excel sheet.

@@ -6,6 +6,7 @@ use crate::common::{ObjectTypeId, read_quantized_rotation, write_quantized_rotat
 #[binrw]
 #[derive(Debug, Eq, PartialEq, Clone, Copy, Default)]
 #[brw(repr = u8)]
+#[repr(u8)]
 pub enum ActionType {
     #[default]
     None,

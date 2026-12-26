@@ -7,3 +7,7 @@ This happens when the Lobby server could not connect to the World server, check 
 ## Client says a version update is required
 
 Check that the client version matches what Kawari expects (see the README), and that Kawari itself is configured to the correct directory. Additionally, if you applied patches while Kawari was running you need to restart Kawari again.
+
+## Manually editing databases
+
+Since Kawari stores data via SQLite, it's possible to easily edit our databases. You can use any tool for this, such as [DB Browser for SQLite](https://sqlitebrowser.org/).

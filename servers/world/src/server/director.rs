@@ -1,5 +1,3 @@
-// TODO: Restore DirectorTrigger handling, I removed it after the refactor...
-
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use kawari::{
@@ -343,7 +341,15 @@ impl DirectorData {
             let err = self.lua.0.scope(|scope| {
                 let data = scope.create_userdata_ref_mut(&mut lua_director)?;
 
-                let func: Function = self.lua.0.globals().get("onActorDeath")?;
+                // Most directors (like the ones of field zones) don't care about deaths
+                let Some(func) = self
+                    .lua
+                    .0
+                    .globals()
+                    .get::<Option<Function>>("onActorDeath")?
+                else {
+                    return Ok(());
+                };
 
                 func.call::<()>((data, bnpc_id, position))?;
 

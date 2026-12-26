@@ -1,5 +1,8 @@
 use async_trait::async_trait;
-use kawari::{common::ObjectTypeId, ipc::zone::SceneFlags};
+use kawari::{
+    common::{LogMessageType, ObjectTypeId},
+    ipc::zone::{Condition, SceneFlags},
+};
 
 use crate::{
     Event, EventHandler, ShopEventHandler, ZoneConnection, inventory::Item, lua::LuaPlayer,
@@ -26,7 +29,13 @@ impl InclusionShopEventHandler {
 
 #[async_trait]
 impl EventHandler for InclusionShopEventHandler {
-    async fn on_talk(&self, _event: &Event, _target_id: ObjectTypeId, player: &mut LuaPlayer) {
+    async fn on_talk(
+        &self,
+        _event: &Event,
+        _target_id: ObjectTypeId,
+        player: &mut LuaPlayer,
+        _connection: &mut ZoneConnection,
+    ) {
         player.play_scene(Self::SCENE_SHOW_MENU, SceneFlags::HIDE_HOTBAR, Vec::new());
     }
 
@@ -62,7 +71,16 @@ impl EventHandler for InclusionShopEventHandler {
             ShopEventHandler::send_gilshop_item_update(connection, add_result).await;
 
             // TODO: ACS 854 is sent
-            // TODO: itemobtainedlogmessage is sent
+
+            connection
+                .send_item_obtained_message(
+                    event.id,
+                    item_info.id,
+                    item_quantity as u32,
+                    item_info.price_low,
+                    LogMessageType::ItemBought,
+                )
+                .await;
 
             connection
                 .event_scene(
@@ -73,5 +91,13 @@ impl EventHandler for InclusionShopEventHandler {
                 )
                 .await;
         }
+    }
+
+    fn condition(&self) -> Condition {
+        Condition::OccupiedInEvent
+    }
+
+    fn disable_event_pos_rollback(&self) -> bool {
+        true
     }
 }

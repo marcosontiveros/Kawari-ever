@@ -1,10 +1,6 @@
 -- Used for the housing menu available through Ferry Skippers and Aetherytes.
 
 function onReturn(scene, results, player)
-    player:finish_event()
-end
-
-function onYield(scene, id, results, player)
     local choice = results[1]
     local ward = results[2]
     local territory_id = results[3]
@@ -38,7 +34,19 @@ function onYield(scene, id, results, player)
         elseif pop_range_id ~= nil then
             -- go to ward
             player:finish_event()
-            player:change_territory_housing_ward(territory_id, pop_range_id, ward)
+
+            local builder = WarpBuilder()
+            builder:with_vfx(112)
+            builder:with_type(WARP_TYPE_TOWN_TRANSLATE)
+            builder:with_visibility(PLAYER_VISIBILITY_FADE_OUT)
+            builder:with_flags(PREPARE_ZONING_FLAG_PRESERVE_COMPANION)
+            builder:to_housing_ward(territory_id, pop_range_id, ward)
+
+            player:warp(builder)
         end
     end
+end
+
+function onYield(scene, id, results, player)
+    player:finish_event()
 end

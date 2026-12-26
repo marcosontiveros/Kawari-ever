@@ -1,60 +1,65 @@
 -- Apartment Building Exit and Apartment Exit, the front door in every apartment lobby and every apartment proper
 
 -- TODO
--- Ensure the player returns to a housing ward safely. For now we are unable to do this, so we send them back to the corresponding city-state's aetheryte plaza. See below for futher details.
--- Why do the Ishgard and Ul'dah warp_aetheryte calls spawn us away from the plaza and underground respectively?
--- Hide the enter lobby menu option via however that's done, as it makes no sense to show an enter lobby option within a lobby.
+--[[ Exiting the apartment or the lobby can't work with go_to_old_location directly:
+  If you enter an apartment from the lobby, the old location is the lobby. Exiting the apartment via "go out of the building" therefore puts you back in the lobby.
+  If you enter the lobby from an apartment, the old location is the apartment. Exiting the lobby via its exit door therefore puts you back in the apartment.
+  If you enter the lobby or apartment from a ward, then the old location is the ward, which is fine.]]
 
--- Scenes
+--  Make HouFixMansionEntrance_00359 share warpToApartment, or consider writing one unified script for all apartment-related doors?
+
 SCENE_SHOW_MENU = 00000 -- Shows the main menu, which offers to display the list of apartments, or exit the building.
+
+-- TODO: Make HouFixMansionEntrance_00359 share this, or consider writing one unified script for all apartment-related doors?
+function warpToApartment(player, room_number)
+    if room_number == nil then
+        local owned_housing <const> = DATABASE:find_owned_housing(player.content_id)
+        room_number = owned_housing.apartment.id.room_number
+    end
+
+    local builder = WarpBuilder()
+    builder:with_visibility(PLAYER_VISIBILITY_HIDE)
+    builder:to_apartment(player.zone.id, player.zone.ward, room_number, player.in_subdivision)
+    player:warp(builder)
+end
 
 function onTalk(target, player)
     player:play_scene(SCENE_SHOW_MENU, HIDE_HOTBAR, {})
 end
 
 function onReturn(scene, results, player)
-    local EXIT_BUILDING <const> = 1
-    local ENTER_LOBBY <const> = 2 -- Retail never shows this. We're currently not setting something properly to hide it.
+    local CANCEL_MENU <const> = -1 -- The player chose to close the menu without taking any action.
+    local EXIT_BUILDING <const> = 1 -- The player chose to exit back to the housing ward.
+    local ENTER_LOBBY <const> = 2 -- The player chose to exit the apartment and enter the lobby.
+    local ENTER_SPECIFIC_APARTMENT <const> = 3 -- The player chose to enter a specific apartment that isn't theirs.
+    local ENTER_MY_APARTMENT <const> = 4 -- This won't appear in your own apartment, but it will appear in the lobby or other apartments when you're in your own apartment building.
 
-    if results[1] == EXIT_BUILDING then
-        -- TODO: This is a temporary hack to ensure the player returns to a town aetheryte plaza safely after exiting an apartment or lobby. It's incredibly inaccurate, but at the moment we can't load housing wards from a housing interior exit, so this is the next best solution.
-        local INTERIORS_TO_TOWN <const> = {
-            -- Apartment lobbies
-            [573] = 8, -- Topmast Apartment Lobby to Limsa Lominsa Lower Decks
-            [574] = 9, -- Sultana's Breath Apartment Lobby to Ul'dah - Steps of Nald
-            [575] = 2, -- Lily Hills Apartment Lobby to New Gridania
-            [654] = 111, -- Kobai Goten Apartment Lobby to Kugane
-            [985] = 70, -- Ingleside Apartment Lobby to Foundation - Ishgard
+    local decision <const> = results[1]
 
-            -- Apartment interiors
-            [608] = 8, -- Topmast Apartment to Limsa Lominsa Lower Decks
-            [609] = 2, -- Lily Hills Apartment to New Gridania
-            [610] = 9, -- Sultana's Breath Apartment to Ul'dah - Steps of Nald
-            [655] = 111, -- Kobai Goten Apartment to Kugane
-            [999] = 70, -- Ingleside Apartment to Foundation - Ishgard
-        }
-        
-        player:finish_event()
-        player:send_message("Due to housing being in extremely early stages, you will now be moved to the nearest city-state instead of the relevant ward.")
+    -- Finish the event here, because regardless of what the player chooses to do, it ends here.
+    player:finish_event()
 
-        local destination = INTERIORS_TO_TOWN[player.zone.id]
-        if destination ~= nil then
-            player:warp_aetheryte(destination)
-            return
-        else
-            player:warp_aetheryte(2) -- Fallback to New Griania if something went wrong
-            return
-        end
-    elseif results[1] == ENTER_LOBBY then -- TODO: remove this once we can hide this menu option
-        player:send_message("This option shouldn't be here and is a bug in Kawari, please select a different option.")
+    -- Prepare to warp to an apartment, the lobby, or cancel the menu altogether.
+    local room_number = CANCEL_MENU
+
+    if decision == EXIT_BUILDING then
+        player:go_to_old_location(WARP_TYPE_NORMAL)
+    elseif decision == ENTER_LOBBY then
+        room_number = 0
+    elseif decision == ENTER_SPECIFIC_APARTMENT then
+        room_number = results[2]
+    elseif decision == ENTER_MY_APARTMENT then
+        room_number = nil
     end
     
-    player:finish_event()
+    if room_number ~= CANCEL_MENU then
+        warpToApartment(player, room_number)
+    end
 end
 
 function onYield(scene, yield_id, results, player)
     if results[1] == 1 then
-        player:resume_event(SCENE_SHOW_MENU, yield_id, {90, 1})
+        player:resume_event(scene, yield_id, {90, 1})
         return
     end
     player:finish_event()

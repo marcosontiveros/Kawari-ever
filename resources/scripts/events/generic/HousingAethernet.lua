@@ -11,7 +11,15 @@ function onReturn(scene, results, player)
     -- If the player cancelled without warping, no results are sent.
     if #results == 1 then
         player:finish_event() -- Need to finish the event here, because warping does not return to this callback (the game will crash or softlock otherwise)
-        player:warp_aetheryte(results[1])
+
+        local builder = WarpBuilder()
+        builder:with_vfx(112)
+        builder:with_type(WARP_TYPE_TOWN_TRANSLATE)
+        builder:with_visibility(PLAYER_VISIBILITY_FADE_OUT)
+        builder:with_flags(PREPARE_ZONING_FLAG_UNK2)
+        builder:to_aetheryte(results[1])
+
+        player:warp(builder)
         return
     end
     player:finish_event()

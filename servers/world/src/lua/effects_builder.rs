@@ -11,9 +11,16 @@ impl UserData for EffectsBuilder {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         methods.add_method_mut(
             "damage",
-            |_, this, (damage_type, amount): (DamageType, u16)| {
+            // The damage calculations return the amount and whether it was a critical hit, so
+            // `effects:damage(TYPE, player.parameters:calc_physical_damage(POTENCY))` passes both.
+            |_, this, (damage_type, amount, critical): (DamageType, u16, Option<bool>)| {
+                let damage_kind = if critical.unwrap_or(false) {
+                    DamageKind::CRITICAL
+                } else {
+                    DamageKind::default()
+                };
                 this.effects.push(TargetEffect(TargetEffectKind::Damage {
-                    damage_kind: DamageKind::default(),
+                    damage_kind,
                     damage_type,
                     damage_element: DamageElement::Unaspected, // Will be filled in later
                     bonus_percent: 0,

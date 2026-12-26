@@ -153,10 +153,10 @@ mod tests {
     fn toggle_bitmask() {
         let mut bitmask: Bitmask<4> = Bitmask::default();
 
-        assert_eq!(bitmask.toggle(0), true);
+        assert!(bitmask.toggle(0));
         assert_eq!(bitmask.data, vec![1, 0, 0, 0]);
 
-        assert_eq!(bitmask.toggle(0), false);
+        assert!(!bitmask.toggle(0));
         assert_eq!(bitmask.data, vec![0, 0, 0, 0]);
     }
 
@@ -180,13 +180,13 @@ mod tests {
 
         bitmask.set(0);
         assert_eq!(bitmask.data, vec![1, 0, 0, 0]);
-        assert_eq!(bitmask.contains(0), true);
-        assert_eq!(bitmask.contains(1), false);
+        assert!(bitmask.contains(0));
+        assert!(!bitmask.contains(1));
 
         bitmask.set(1);
         assert_eq!(bitmask.data, vec![3, 0, 0, 0]);
-        assert_eq!(bitmask.contains(0), true);
-        assert_eq!(bitmask.contains(1), true);
+        assert!(bitmask.contains(0));
+        assert!(bitmask.contains(1));
     }
 
     #[test]
@@ -204,10 +204,10 @@ mod tests {
     fn toggle_quest_bitmask() {
         let mut bitmask: QuestBitmask<4> = QuestBitmask::default();
 
-        assert_eq!(bitmask.toggle(0), true);
+        assert!(bitmask.toggle(0));
         assert_eq!(bitmask.data, vec![128, 0, 0, 0]);
 
-        assert_eq!(bitmask.toggle(0), false);
+        assert!(!bitmask.toggle(0));
         assert_eq!(bitmask.data, vec![0, 0, 0, 0]);
     }
 
@@ -231,12 +231,12 @@ mod tests {
 
         bitmask.set(0);
         assert_eq!(bitmask.data, vec![128, 0, 0, 0]);
-        assert_eq!(bitmask.contains(0), true);
-        assert_eq!(bitmask.contains(1), false);
+        assert!(bitmask.contains(0));
+        assert!(!bitmask.contains(1));
 
         bitmask.set(1);
         assert_eq!(bitmask.data, vec![192, 0, 0, 0]);
-        assert_eq!(bitmask.contains(0), true);
-        assert_eq!(bitmask.contains(1), true);
+        assert!(bitmask.contains(0));
+        assert!(bitmask.contains(1));
     }
 }

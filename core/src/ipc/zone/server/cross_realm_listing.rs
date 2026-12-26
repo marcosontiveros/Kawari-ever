@@ -1,6 +1,6 @@
 use binrw::binrw;
 
-use crate::common::{CHAR_NAME_MAX_LENGTH, read_string, write_string};
+use crate::common::{CHAR_NAME_MAX_LENGTH, LONG_COMMENT_MAX_LENGTH, read_string, write_string};
 
 #[binrw]
 #[derive(Debug, Clone, Default)]
@@ -39,13 +39,13 @@ pub struct CrossRealmListing {
     #[br(map = read_string)]
     #[bw(map = write_string)]
     pub recruiter_name: String,
-    #[brw(pad_size_to = 192)]
-    #[br(count = 192)]
+    #[brw(pad_size_to = LONG_COMMENT_MAX_LENGTH)]
+    #[br(count = LONG_COMMENT_MAX_LENGTH)]
     #[br(map = read_string)]
     #[bw(map = write_string)]
     pub comment: String,
-    #[br(count = 8)]
-    #[brw(pad_size_to = 8)]
+    #[br(count = 7)]
+    #[brw(pad_size_to = 7)]
     pub bad_padding2: Vec<u8>,
 }
 

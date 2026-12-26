@@ -98,7 +98,7 @@ pub fn send_effects_list(
 
     let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::StatusEffectList(StatusEffectList {
         statuses,
-        classjob_id: common_spawn.class_job,
+        classjob_id: common_spawn.classjob_id,
         level: common_spawn.level,
         flags: common_spawn.level, // NOTE: seen this set while level synced, but zero otherwise?
         health_points: common_spawn.health_points,

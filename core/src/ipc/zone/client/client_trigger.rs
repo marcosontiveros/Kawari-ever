@@ -4,11 +4,11 @@ use binrw::{BinWrite, binrw};
 use strum_macros::IntoStaticStr;
 
 use crate::common::{
-    ContainerType, DirectorTrigger, DistanceRange, HandlerId, ObjectId, ObjectTypeId,
+    ContainerType, DirectorTrigger, DistanceRange, HandlerId, HouseUnit, ObjectId, ObjectTypeId,
     read_bool_from, write_bool_as,
 };
-use crate::ipc::zone::WaymarkPosition;
-use crate::ipc::zone::client::HouseId;
+use crate::ipc::zone::{HousingAppealTag, WaymarkPosition, client::HouseId};
+use physis::layer::WardDivision;
 
 #[binrw]
 #[derive(Debug, PartialEq, Clone, IntoStaticStr)]
@@ -99,6 +99,13 @@ pub enum ClientTriggerCommand {
         #[br(map = read_bool_from::<u32>)]
         #[bw(map = write_bool_as::<u32>)]
         decline_teleport: bool,
+    },
+
+    /// The player requests teleportable estates that belong to a friend.
+    #[brw(magic = 210u32)]
+    RequestAvailableFriendEstateTeleports {
+        #[br(map = |x: u64| x.rotate_left(32))]
+        friend_content_id: u64,
     },
 
     /// Examine menu option on characters.
@@ -341,7 +348,8 @@ pub enum ClientTriggerCommand {
     /// When a player requests an NPC (or player?) to a Triple Triad match.
     #[brw(magic = 815u32)]
     TripleTriadChallenge {
-        actor_id: ObjectId, // probably
+        /// Index into the TripleTriad Excel sheet.
+        triple_triad_id: u32,
     },
 
     /// When a player requests to abandon their instanced content.
@@ -358,15 +366,37 @@ pub enum ClientTriggerCommand {
         page: u32,
     },
 
+    /// When a player selects "Build Estate Hall" in the Housing submenus.
+    #[brw(magic = 1100u32)]
+    OpenConstructionPermitSelectionMenu { plot_index: i8 },
+
+    /// When a player selects "Remodel Exterior" in the Housing menu.
+    #[brw(magic = 1101u32)]
+    OpenRemodelExteriorMenu { plot_index: i8 },
+
+    /// When a player selects "Remodel Interior" in the Housing menu.
+    #[brw(magic = 1102u32)]
+    OpenRemodelInteriorMenu,
+
+    /// When a player selects "Remove Estate Hall" in the Housing submenus.
+    #[brw(magic = 1103u32)]
+    OpenRemoveEstateHallMenu { plot_index: i8 },
+
+    /// When the client begins editing a plot in some way (used to notify the server for multiple housing-related submenus).
+    #[brw(magic = 1104u32)]
+    PlotEditingNotification {
+        /// The plot to edit. If it's -1 then the client isn't editing any plot.
+        plot_index: i8,
+    },
+
     /// When a player interacts with any Placard in a ward.
     #[brw(magic = 1105u32)]
-    RequestPlotAcquireInfo {
+    RequestPlotPriceInfo {
         /// The zone id of the housing ward.
         zone_id: u32,
         /// 0-based index, so plot number - 1.
         plot_index: u8,
         /// 0-based index, so ward number - 1.
-        #[brw(pad_after = 2)] // TODO: is this needed?
         ward_index: u8,
     },
 
@@ -377,16 +407,50 @@ pub enum ClientTriggerCommand {
         zone_id: u32,
         /// 0-based index, so plot number - 1.
         plot_index: u8,
-        #[brw(pad_after = 2)] // TODO: is this needed?
+        /// 0-based index, so ward number - 1.
         ward_index: u8,
     },
 
+    /// The client requests information about a housing ward from an aetheryte's ward selection menu.
     #[brw(magic = 1107u32)]
     RequestHousingWardInfo {
         /// The zone id of the housing ward.
         zone_id: u32,
         /// 0-based index, so ward number - 1.
         ward_index: u32,
+    },
+
+    /// When a player selects and confirms the "Relinqusish Land" option in the Housing submenus.
+    #[brw(magic = 1108u32)]
+    RelinquishPlot {
+        #[brw(pad_before = 4)] // Always 0
+        plot_index: i8,
+    },
+
+    /// When a player selects "Yes" in the "Remove Estate Hall" menu.
+    #[brw(magic = 1109u32)]
+    RemoveEstateHall {
+        #[brw(pad_before = 4)] // Always 0
+        plot_index: i8,
+    },
+
+    /// The client needs the items of the "Remodel Exterior" menu.
+    #[brw(magic = 1110u32)]
+    RequestRemodelExteriorInventory { plot_index: i8 },
+
+    /// The client needs the items of the "Remodel Interior" menu.
+    #[brw(magic = 1111u32)]
+    RequestRemodelInteriorInventory,
+
+    /// The client requests the items in the placed/storeroom tab of the Outdoor Furnishings menu.
+    #[brw(magic = 1112u32)]
+    RequestOutdoorFurnishingsInventory {
+        #[brw(pad_before = 4, pad_after = 3)] // Always 0
+        plot_index: i8,
+        /// Which housing inventory to access. If true, the client wants the storeroom's inventory, otherwise, the placed furniture.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        storeroom: bool,
     },
 
     /// The client removes a piece of furniture from the world and puts it in their inventory or the storeroom.
@@ -406,22 +470,90 @@ pub enum ClientTriggerCommand {
         to_storeroom: bool, // TODO: This might actually just be a u8
     },
 
-    /// The client requests the housing inventory be sent to them. This happens automatically after opening the Interior Furnishings menu.
+    /// When a player selects "Rename Estate" in the Housing submenus.
+    #[brw(magic = 1114u32)]
+    OpenRenameEstateMenu {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+    },
+
+    /// When a player selects "Edit Greeting" in the Housing submenus.
+    #[brw(magic = 1115u32)]
+    OpenEditGreetingMenu {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+    },
+
+    /// The client requests an estate's short message/greeting from the ward selection menu.
+    #[brw(magic = 1116u32)]
+    RequestEstateGreeting {
+        zone_id: u32,
+        plot_index: u8,
+        ward_index: u8,
+    },
+
+    /// When a player selects "Guest Access Settings" in the Housing submenus.
+    #[brw(magic = 1117u32)]
+    OpenGuestAccessSettingsMenu {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+    },
+
+    /// When a player changes either option in the "Guest Access Settings" menu.
+    #[brw(magic = 1118u32)]
+    UpdateEstateGuestAccessSettings {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        #[brw(pad_after = 1)]
+        teleportation: bool,
+
+        #[br(map = read_bool_from::<u8>)]
+        #[bw(map = write_bool_as::<u8>)]
+        entrance_access: bool,
+    },
+
+    /// When a player selects "Estate Tag Settings" in the Housing submenus.
+    #[brw(magic = 1119u32)]
+    OpenEstateTagMenu {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+    },
+
+    /// When a player changes any of the tags in the "Estate Tag Settings" menu.
+    #[brw(magic = 1120u32)]
+    UpdateEstateTags {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+
+        /// Not defined as an array since it's in reverse order.
+        third_tag: HousingAppealTag,
+        second_tag: HousingAppealTag,
+        first_tag: HousingAppealTag,
+    },
+
+    /// The client requests the furnishing inventory in the placed/storeroom tab of the Indoor Furnishings menu.
     #[brw(magic = 1121u32)]
-    RequestHousingInventory {
+    RequestIndoorFurnishingsInventory {
         /// Which housing inventory to access. If true, the client wants the storeroom's inventory, otherwise, the placed furniture.
         #[br(map = read_bool_from::<u32>)]
         #[bw(map = write_bool_as::<u32>)]
         storeroom: bool,
     },
 
-    /// The client opens or closes the Interior Furnishings menu.
+    /// The client opens or closes the Outdoor/Interior Furnishings menu.
     #[brw(magic = 1123u32)]
     FurnitureMenuToggled {
         /// If the menu was closed or not.
         #[br(map = read_bool_from::<u32>)]
         #[bw(map = write_bool_as::<u32>)]
         closed: bool,
+        /// If closing is true, then this is always 0.
+        /// If closing is false, and this is for the Indoor menu, then this is always 0 as well.
+        /// If closing is false, and this is for the Outdoor menu, then this is the plot index where the menu was opened
+        plot_index: i8,
     },
 
     /// The client requests to warp to the housing interior's front door.
@@ -435,23 +567,46 @@ pub enum ClientTriggerCommand {
         starting_index: u32,
     },
 
-    /// When a player right clicks an apartment in the list to retrieve its estate info.
+    /// When a player right clicks an apartment in the list to retrieve its estate profile.
     #[brw(magic = 1126u32)]
-    RequestApartmentInfo {
+    RequestApartmentProfile {
         /// The zone id of the housing ward.
         zone_id: u32,
-        /// 0-based index, so room number - 1.
-        apartment_room_number: u8,
-        #[brw(pad_after = 2)] // TODO: is this needed?
+
+        /// The HouseUnit of the apartment.
+        house_unit: HouseUnit,
+
+        /// The division the apartment is in. This field doesn't exist in the actual trigger, it's a convenience field for Kawari.
+        #[br(calc = if house_unit.apartment_division_plot_index == 1 { WardDivision::SubDivision } else { WardDivision::MainDivision })]
+        #[bw(ignore)]
+        ward_division: WardDivision,
+
+        /// The ward number. 0-based index, so ward number - 1.
+        #[brw(pad_after = 2)]
         ward_index: u8,
+
+        /// The apartment's room number.
+        apartment_room_number: u16,
     },
 
-    /// The client sets the interior lighting level.
+    /// The client requests the tenants of the Estate when opening either the "Shared Estate Settings" menu or the "Estate Holder Rights Settings" submenu.
+    #[brw(magic = 1135u32)]
+    RequestEstateTenants {
+        /// If true, the client opened the "Estate Holder Rights Settings" submenu, otherwise, the "Shared Estate Settings" menu was opened.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        estate_holder_rights_submenu: bool,
+    },
+
+    /// The client sets the interior settings.
     #[brw(magic = 1137u32)]
-    SetInteriorLightLevel {
+    SetInteriorSettings {
         /// See HousingInteriorDetails in housing_interior_furniture.rs for further details, but `level` is actually a level of *darkness*, not light, so this CT is a misnomer, but it's more intuitive to just call it a light level...
         level: u32,
-        unk: u32, // Seems to be always 1
+        /// If SSAO should be enabled in this interior for furniture.
+        #[br(map = read_bool_from::<u32>)]
+        #[bw(map = write_bool_as::<u32>)]
+        enable_ssao: bool,
     },
 
     /// The client places furniture from the storeroom.
@@ -472,6 +627,31 @@ pub enum ClientTriggerCommand {
         container_index: u16,
         unk4: u16, // Just in case, observed as zeroes but with all this stuff lately, you never know.
     },
+
+    /// When a player selects "Storeroom Status" in the Housing submenus.
+    #[brw(magic = 1151u32)]
+    OpenStoreroomStatusMenu {
+        #[br(map = |x: i64| HouseId::from(x.rotate_left(32)))]
+        house_id: HouseId,
+    },
+
+    /// When a player selects "Interior Design" in the Housing submenus.
+    #[brw(magic = 1168u32)]
+    OpenInteriorDesignMenu { plot_index: i8 },
+
+    /// When a player confirms their change in the "Interior Design" menu.
+    #[brw(magic = 1169u32)]
+    UpdateEstateInteriorDesign {
+        #[brw(pad_after = 3)]
+        plot_index: u8,
+
+        /// Index into the HousingRenovation sheet. The new Interior Design to be set.
+        new_style_id: u16,
+    },
+
+    /// When a player selects and confirms the "Vacate Apartment" option in the Housing submenus.
+    #[brw(magic = 1171u32)]
+    VacateApartment,
 
     /// The client requests to repair and item at a mender.
     #[brw(magic = 1600u32)]

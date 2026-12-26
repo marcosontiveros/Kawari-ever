@@ -236,7 +236,7 @@ impl ZoneConnection {
         let mut game_data = self.game_data.lock();
 
         CommonSpawn {
-            class_job: self.player_data.classjob.current_class as u8,
+            classjob_id: self.player_data.classjob.current_class as u8,
             name: self.player_data.character.name.clone(),
             health_points: base_parameters.hp,
             max_health_points: base_parameters.hp,
@@ -281,6 +281,11 @@ impl ZoneConnection {
     /// Spawns a new object.
     pub async fn spawn_object(&mut self, spawn: SpawnObject) {
         let ipc = ServerZoneIpcSegment::new(ServerZoneIpcData::SpawnObject(spawn));
+        self.cached_eobj_base_ids
+            .insert(spawn.layout_id, spawn.base_id);
+        self.cached_eobj_args2.insert(spawn.entity_id, spawn.args2);
+        self.cached_eobj_layout_ids
+            .insert(spawn.entity_id, spawn.layout_id);
 
         self.send_ipc_from(spawn.entity_id, ipc).await;
     }

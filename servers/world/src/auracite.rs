@@ -1,7 +1,7 @@
 use glam::Vec3A;
 use physis::{
     race::{Gender, Race, Tribe},
-    savedata::chardat::CustomizeData,
+    savedata::chardat::ARealmRebornCustomizeData,
 };
 use serde_derive::Deserialize;
 use std::io::Read;
@@ -235,7 +235,7 @@ impl WorldDatabase {
             return Err(ImportError::CharacterExists);
         }
 
-        let customize = CustomizeData {
+        let customize = ARealmRebornCustomizeData {
             race: Race::from_repr(character.race.value as u8).unwrap(),
             gender: Gender::from_repr(character.gender.value as u8).unwrap(),
             age: character.appearance.model_type as u8,
@@ -300,7 +300,7 @@ impl WorldDatabase {
         }
 
         player_data.grand_company.active_company =
-            GrandCompany::from_repr(character.grand_company.value as usize).unwrap_or_default();
+            GrandCompany::from_repr(character.grand_company.value as u8).unwrap_or_default();
         player_data.grand_company.company_ranks.0 = character.grand_company_ranks;
         player_data.volatile.title = character.title.value;
 
